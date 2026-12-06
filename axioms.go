@@ -112,15 +112,18 @@ func (d *Document) queryResult(ctx context.Context, op string, w leanaux.Wrapped
 	}
 	user := &Result{Source: src}
 	var report string
-	var helperErrs []string
+	var failures []string
 	for _, m := range res.Messages {
 		line, ok := w.UserLine(m.Span.Start.Line)
 		if !ok {
-			switch {
-			case m.Severity == SeverityInformation && strings.HasPrefix(m.Text, leanaux.Marker):
-				report = strings.TrimPrefix(m.Text, leanaux.Marker)
-			case m.Severity == SeverityError:
-				helperErrs = append(helperErrs, m.Text)
+			// Not ignored: a panic still prints a default value after it.
+			if p, ok := panicText(m.Text); ok {
+				failures = append(failures, p)
+			} else if m.Severity == SeverityError {
+				failures = append(failures, m.Text)
+			}
+			if r, ok := leanaux.Report(m.Text); ok && m.Severity == SeverityInformation {
+				report = r
 			}
 			continue
 		}
@@ -131,14 +134,28 @@ func (d *Document) queryResult(ctx context.Context, op string, w leanaux.Wrapped
 	if errs := user.Errors(); len(errs) > 0 {
 		return nil, &SourceError{Op: op, Messages: errs}
 	}
-	if len(helperErrs) > 0 {
-		return nil, fmt.Errorf("golemma: %s: %s", op, strings.Join(helperErrs, "; "))
+	if len(failures) > 0 {
+		return nil, &EvalError{Op: op, Messages: failures}
 	}
 	if report == "" {
 		return nil, fmt.Errorf("golemma: %s: no result from Lean", op)
 	}
-	if err := json.Unmarshal([]byte(report), out); err != nil {
-		return nil, fmt.Errorf("golemma: %s: decode result: %w", op, err)
+	dec := json.NewDecoder(strings.NewReader(report))
+	dec.UseNumber()
+	if err := dec.Decode(out); err != nil {
+		return nil, &EvalError{Op: op, Err: err}
 	}
 	return user, nil
+}
+
+// panicText returns the panic in an #eval message, without the term's own
+// output that may precede it in the same message.
+func panicText(msg string) (string, bool) {
+	if strings.HasPrefix(msg, "PANIC at ") {
+		return msg, true
+	}
+	if i := strings.Index(msg, "\nPANIC at "); i >= 0 {
+		return msg[i+1:], true
+	}
+	return "", false
 }

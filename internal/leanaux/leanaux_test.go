@@ -37,8 +37,24 @@ func TestDeclarationsRange(t *testing.T) {
 	}
 }
 
+func TestWrapTrailingNewline(t *testing.T) {
+	if n := Eval("def a := 1\ndef b := 2\n", "a").userLines; n != 2 {
+		t.Errorf("userLines = %d, want 2", n)
+	}
+}
+
+func TestReport(t *testing.T) {
+	r, ok := Report("trace\n" + Marker + "[1]\n")
+	if !ok || r != "[1]" {
+		t.Errorf("Report = %q, %v", r, ok)
+	}
+	if _, ok := Report("no marker\n"); ok {
+		t.Error("Report found a marker")
+	}
+}
+
 func TestWrapEmpty(t *testing.T) {
-	w := Axioms("", "x")
+	w := Eval("", "1")
 	if _, ok := w.UserLine(3); ok {
 		t.Errorf("helper line counted as user line: %q", w.Text)
 	}
