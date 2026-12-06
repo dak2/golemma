@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -57,14 +56,8 @@ func TestLeanElaborateFile(t *testing.T) {
 
 func TestLeanElaborateOnceProject(t *testing.T) {
 	tc := skipWithoutLean(t)
-	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "lakefile.toml"), "name = \"demo\"\ndefaultTargets = [\"Demo\"]\n\n[[lean_lib]]\nname = \"Demo\"\n")
-	writeFile(t, filepath.Join(dir, "Demo.lean"), "def Demo.x : Nat := 42\n")
-	build := exec.Command(tc.Lake, "build")
-	build.Dir = dir
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("lake build: %v\n%s", err, out)
-	}
+	dir := leanProject(t, "def Demo.x : Nat := 42\n")
+	lakeBuild(t, tc, dir)
 
 	res, err := ElaborateOnce(context.Background(), "import Demo\n#eval Demo.x\n", Options{Project: dir})
 	if err != nil {
