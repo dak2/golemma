@@ -53,27 +53,38 @@ func (d *Document) Elaborate(ctx context.Context, src string) (*Result, error) {
 }
 
 func (d *Document) elaborate(ctx context.Context, op, src string) (*Result, error) {
+	var res *Result
+	err := d.do(ctx, op, src, func(ctx context.Context) error {
+		params := map[string]any{"uri": d.uri, "version": d.version}
+		if err := d.s.call(ctx, op, "textDocument/waitForDiagnostics", params, nil); err != nil {
+			return err
+		}
+		res = &Result{Source: src, Messages: d.s.messages(d.uri, d.version, src)}
+		return nil
+	})
+	return res, err
+}
+
+// do sets the document text to src and runs f with the document locked.
+func (d *Document) do(ctx context.Context, op, src string, f func(context.Context) error) error {
 	ctx, cancel := d.s.withTimeout(ctx)
 	defer cancel()
 	if err := d.acquire(ctx); err != nil {
-		return nil, d.s.wrap(op, err)
+		return d.s.wrap(op, err)
 	}
 	defer d.release()
 	if d.closed {
-		return nil, ErrClosed
+		return ErrClosed
 	}
 	if err := d.sync(ctx, op, src); err != nil {
-		return nil, err
+		return err
 	}
-	params := map[string]any{"uri": d.uri, "version": d.version}
-	if err := d.s.call(ctx, op, "textDocument/waitForDiagnostics", params, nil); err != nil {
-		var se *ServerError
-		if errors.As(err, &se) && (se.Code == codeWorkerExited || se.Code == codeWorkerCrashed) {
-			d.reset(ctx)
-		}
-		return nil, err
+	err := f(ctx)
+	var se *ServerError
+	if errors.As(err, &se) && (se.Code == codeWorkerExited || se.Code == codeWorkerCrashed) {
+		d.reset(ctx)
 	}
-	return &Result{Source: src, Messages: d.s.messages(d.uri, d.version, src)}, nil
+	return err
 }
 
 // Close closes the document in the server. Later calls return ErrClosed.
