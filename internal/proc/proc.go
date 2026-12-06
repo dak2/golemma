@@ -4,6 +4,7 @@ package proc
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -165,3 +166,17 @@ func (t *tail) String() string {
 
 // Pid returns the process ID, which is also its process group ID on unix.
 func (p *Process) Pid() int { return p.cmd.Process.Pid }
+
+// CommandContext is exec.CommandContext, except that canceling ctx kills the
+// whole process group rather than only the leader.
+func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	setGroup(cmd)
+	cmd.Cancel = func() error {
+		kill(cmd)
+		return nil
+	}
+	// Not unbounded: a descendant holding stdout open would block Wait forever.
+	cmd.WaitDelay = 2 * time.Second
+	return cmd
+}

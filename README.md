@@ -10,6 +10,7 @@ Under development. Available now:
 
 - `Start` / `Close`: launch the Lean server and stop it with its descendants.
 - `Server.Elaborate`, `Document.Elaborate`: elaborate source and get Lean's messages with positions.
+- `ElaborateOnce`, `ElaborateFile`: elaborate once with `lean --json`, without a server.
 
 ## Requirements
 
