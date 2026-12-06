@@ -12,6 +12,7 @@ Under development. Available now:
 - `Server.Elaborate`, `Document.Elaborate`: elaborate source and get Lean's messages with positions.
 - `ElaborateOnce`, `ElaborateFile`: elaborate once with `lean --json`, without a server.
 - `Axioms`, `DeclarationAxioms`: list the axioms declarations depend on, e.g. to find `sorry` in CI.
+- `Document.Goals`, `Document.TermGoal`: tactic goals and the expected type at a position.
 
 ## Requirements
 
