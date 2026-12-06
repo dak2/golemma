@@ -6,11 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dak2/golemma/internal/lsp"
@@ -27,6 +29,9 @@ type Options struct {
 	Project string
 	// Timeout applies to calls whose ctx has no deadline. Zero means 60s.
 	Timeout time.Duration
+	// Scratch is the number of documents Server.Elaborate uses, and so its
+	// parallelism. Zero means 1.
+	Scratch int
 	// Logger receives LSP traffic, Lean stderr and window/logMessage.
 	// Nil discards them.
 	Logger *slog.Logger
@@ -46,6 +51,14 @@ type Server struct {
 	logger *slog.Logger
 	proc   *proc.Process
 	conn   *lsp.Conn
+
+	root    string
+	scratch chan *Document
+
+	scratchSeq atomic.Int64
+
+	diagMu sync.Mutex
+	diags  map[string]diagnostics
 
 	closeOnce sync.Once
 	closed    chan struct{}
@@ -76,18 +89,25 @@ func start(ctx context.Context, opts Options, tc Toolchain, name string, args []
 	if opts.Timeout <= 0 {
 		opts.Timeout = defaultTimeout
 	}
+	if opts.Scratch <= 0 {
+		opts.Scratch = 1
+	}
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	var rootURI any
+	root, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
 	if opts.Project != "" {
-		abs, err := filepath.Abs(opts.Project)
+		root, err = filepath.Abs(opts.Project)
 		if err != nil {
 			return nil, err
 		}
-		opts.Project = abs
-		rootURI = fileURI(abs)
+		opts.Project = root
+		rootURI = fileURI(root)
 	}
 
 	p, err := proc.Start(name, args, opts.Project, logger)
@@ -99,6 +119,9 @@ func start(ctx context.Context, opts Options, tc Toolchain, name string, args []
 		tc:       tc,
 		logger:   logger,
 		proc:     p,
+		root:     root,
+		scratch:  make(chan *Document, opts.Scratch),
+		diags:    make(map[string]diagnostics),
 		closed:   make(chan struct{}),
 		stopWait: 5 * time.Second,
 		termWait: 2 * time.Second,
@@ -123,7 +146,36 @@ func start(ctx context.Context, opts Options, tc Toolchain, name string, args []
 		s.abort()
 		return nil, err
 	}
+	for range opts.Scratch {
+		s.scratch <- s.newScratch()
+	}
 	return s, nil
+}
+
+// Elaborate elaborates src in a scratch document and returns Lean's
+// messages. At most Options.Scratch calls run in parallel.
+func (s *Server) Elaborate(ctx context.Context, src string) (*Result, error) {
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+	var d *Document
+	select {
+	case d = <-s.scratch:
+	case <-ctx.Done():
+		return nil, s.wrap("elaborate", ctx.Err())
+	}
+	res, err := d.Elaborate(ctx, src)
+	if err != nil && ctx.Err() != nil {
+		// Not reused: Lean may still be elaborating the old text.
+		d.Close()
+		d = s.newScratch()
+	}
+	s.scratch <- d
+	return res, err
+}
+
+func (s *Server) newScratch() *Document {
+	n := s.scratchSeq.Add(1)
+	return s.Document(fmt.Sprintf("GolemmaScratch%d.lean", n))
 }
 
 // Toolchain returns the Lean installation the server runs.
@@ -232,6 +284,8 @@ func (s *Server) exitErr() error {
 
 func (s *Server) handle(method string, params json.RawMessage) {
 	switch method {
+	case "textDocument/publishDiagnostics":
+		s.publishDiagnostics(params)
 	case "window/logMessage":
 		var m struct {
 			Type    int    `json:"type"`
