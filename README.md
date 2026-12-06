@@ -9,6 +9,7 @@ golemma runs `lean --server` (or `lake serve` in a Lake project) as a child proc
 Under development. Available now:
 
 - `Start` / `Close`: launch the Lean server and stop it with its descendants.
+- `Server.Elaborate`, `Document.Elaborate`: elaborate source and get Lean's messages with positions.
 
 ## Requirements
 
@@ -25,7 +26,14 @@ if err != nil {
 	return err
 }
 defer s.Close()
-fmt.Println(s.Toolchain().Version)
+
+res, err := s.Elaborate(ctx, "theorem t : 1 + 1 = 2 := rfl")
+if err != nil {
+	return err
+}
+for _, m := range res.Messages {
+	fmt.Printf("%d:%d %s: %s\n", m.Span.Start.Line, m.Span.Start.Column, m.Severity, m.Text)
+}
 ```
 
 ## Test
