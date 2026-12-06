@@ -70,3 +70,24 @@ func lastLine(s string) string {
 	}
 	return s
 }
+
+// SourceError reports that the given source has errors, so a query on it
+// could not run. Messages are positioned in the given source.
+type SourceError struct {
+	Op       string
+	Messages []Message
+}
+
+func (e *SourceError) Error() string {
+	msg := fmt.Sprintf("golemma: %s: source has %d error(s)", e.Op, len(e.Messages))
+	if len(e.Messages) > 0 {
+		m := e.Messages[0]
+		msg += fmt.Sprintf(": %d:%d: %s", m.Span.Start.Line, m.Span.Start.Column, firstLine(m.Text))
+	}
+	return msg
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return line
+}
