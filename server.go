@@ -22,7 +22,7 @@ import (
 
 const defaultTimeout = 60 * time.Second
 
-// Options configures Start.
+// Options configures Start and ElaborateOnce.
 type Options struct {
 	// Project is the root of a Lake project. If empty, golemma runs
 	// lean --server; otherwise lake serve in that directory.
@@ -70,19 +70,27 @@ type Server struct {
 
 // Start launches the Lean server and completes the LSP handshake.
 func Start(ctx context.Context, opts Options) (*Server, error) {
-	tc, err := toolchain.Find(ctx)
+	tc, err := findToolchain(ctx)
 	if err != nil {
-		var nf *toolchain.NotFoundError
-		if errors.As(err, &nf) {
-			return nil, &ToolchainNotFoundError{Searched: nf.Searched}
-		}
 		return nil, err
 	}
 	name, args := tc.Lean, []string{"--server", "-Dserver.reportDelayMs=0"}
 	if opts.Project != "" {
 		name, args = tc.Lake, []string{"serve", "--", "-Dserver.reportDelayMs=0"}
 	}
-	return start(ctx, opts, Toolchain(tc), name, args)
+	return start(ctx, opts, tc, name, args)
+}
+
+func findToolchain(ctx context.Context) (Toolchain, error) {
+	tc, err := toolchain.Find(ctx)
+	if err != nil {
+		var nf *toolchain.NotFoundError
+		if errors.As(err, &nf) {
+			return Toolchain{}, &ToolchainNotFoundError{Searched: nf.Searched}
+		}
+		return Toolchain{}, err
+	}
+	return Toolchain(tc), nil
 }
 
 func start(ctx context.Context, opts Options, tc Toolchain, name string, args []string) (*Server, error) {
