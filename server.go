@@ -162,23 +162,31 @@ func start(ctx context.Context, opts Options, tc Toolchain, name string, args []
 
 // Elaborate elaborates src in a scratch document and returns Lean's
 // messages. At most Options.Scratch calls run in parallel.
-func (s *Server) Elaborate(ctx context.Context, src string) (*Result, error) {
+func (s *Server) Elaborate(ctx context.Context, src string) (res *Result, err error) {
+	err = s.withScratch(ctx, "elaborate", func(ctx context.Context, d *Document) error {
+		res, err = d.Elaborate(ctx, src)
+		return err
+	})
+	return res, err
+}
+
+func (s *Server) withScratch(ctx context.Context, op string, f func(context.Context, *Document) error) error {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
 	var d *Document
 	select {
 	case d = <-s.scratch:
 	case <-ctx.Done():
-		return nil, s.wrap("elaborate", ctx.Err())
+		return s.wrap(op, ctx.Err())
 	}
-	res, err := d.Elaborate(ctx, src)
+	err := f(ctx, d)
 	if err != nil && ctx.Err() != nil {
 		// Not reused: Lean may still be elaborating the old text.
 		d.Close()
 		d = s.newScratch()
 	}
 	s.scratch <- d
-	return res, err
+	return err
 }
 
 func (s *Server) newScratch() *Document {

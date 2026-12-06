@@ -49,7 +49,10 @@ func (d *Document) Name() string { return d.name }
 
 // Elaborate replaces the document text with src and returns Lean's messages.
 func (d *Document) Elaborate(ctx context.Context, src string) (*Result, error) {
-	const op = "elaborate"
+	return d.elaborate(ctx, "elaborate", src)
+}
+
+func (d *Document) elaborate(ctx context.Context, op, src string) (*Result, error) {
 	ctx, cancel := d.s.withTimeout(ctx)
 	defer cancel()
 	if err := d.acquire(ctx); err != nil {
