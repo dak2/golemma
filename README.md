@@ -13,6 +13,15 @@ Under development. Available now:
 - `ElaborateOnce`, `ElaborateFile`: elaborate once with `lean --json`, without a server.
 - `Axioms`, `DeclarationAxioms`: list the axioms declarations depend on, e.g. to find `sorry` in CI.
 
+## CLI
+
+```sh
+go install github.com/dak2/golemma/cmd/golemma@latest
+golemma axioms Spec.lean          # axioms of every declaration; exit 1 on sorry
+golemma -d . axioms Spec.lean Spec.step
+golemma version
+```
+
 ## Requirements
 
 - Go 1.23+

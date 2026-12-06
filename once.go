@@ -45,7 +45,7 @@ func elaborateOnce(ctx context.Context, src, path string, opts Options) (*Result
 		ctx, cancel = context.WithTimeout(ctx, opts.Timeout)
 		defer cancel()
 	}
-	tc, err := findToolchain(ctx)
+	tc, err := FindToolchain(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -70,7 +70,7 @@ type Server struct {
 
 // Start launches the Lean server and completes the LSP handshake.
 func Start(ctx context.Context, opts Options) (*Server, error) {
-	tc, err := findToolchain(ctx)
+	tc, err := FindToolchain(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,9 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 	return start(ctx, opts, tc, name, args)
 }
 
-func findToolchain(ctx context.Context) (Toolchain, error) {
+// FindToolchain looks for lean in PATH, then in $ELAN_HOME/bin (default
+// ~/.elan/bin), and uses the lake next to it.
+func FindToolchain(ctx context.Context) (Toolchain, error) {
 	tc, err := toolchain.Find(ctx)
 	if err != nil {
 		var nf *toolchain.NotFoundError
