@@ -11,6 +11,7 @@ Under development. Available now:
 - `Start` / `Close`: launch the Lean server and stop it with its descendants.
 - `Server.Elaborate`, `Document.Elaborate`: elaborate source and get Lean's messages with positions.
 - `ElaborateOnce`, `ElaborateFile`: elaborate once with `lean --json`, without a server.
+- `Check`: run `lake check` to replay a project through the kernel (Linux, needs `bwrap`).
 - `Axioms`, `DeclarationAxioms`: list the axioms declarations depend on, e.g. to find `sorry` in CI.
 - `Document.Goals`, `Document.TermGoal`: tactic goals and the expected type at a position.
 
@@ -43,6 +44,7 @@ for _, m := range res.Messages {
 
 ```sh
 go test ./...   # tests that need Lean are skipped when it is not installed
+GOLEMMA_TEST_LAKE_CHECK=1 go test -run Check .   # also run lake check (slow)
 ```
 
 ## Docs
