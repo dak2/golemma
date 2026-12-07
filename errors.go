@@ -91,3 +91,21 @@ func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
 	return line
 }
+
+// EvalError reports that Lean could not evaluate golemma's query on a
+// valid source: the term does not type-check, the name is unknown, the
+// evaluation panicked, or its JSON does not decode into the Go type.
+type EvalError struct {
+	Op       string
+	Messages []string // Lean's messages
+	Err      error    // decode error
+}
+
+func (e *EvalError) Error() string {
+	if e.Err != nil {
+		return fmt.Sprintf("golemma: %s: %v", e.Op, e.Err)
+	}
+	return fmt.Sprintf("golemma: %s: %s", e.Op, firstLine(strings.Join(e.Messages, "\n")))
+}
+
+func (e *EvalError) Unwrap() error { return e.Err }

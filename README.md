@@ -13,6 +13,7 @@ Under development. Available now:
 - `ElaborateOnce`, `ElaborateFile`: elaborate once with `lean --json`, without a server.
 - `Check`: run `lake check` to replay a project through the kernel (Linux, needs `bwrap`).
 - `Axioms`, `DeclarationAxioms`: list the axioms declarations depend on, e.g. to find `sorry` in CI.
+- `Eval`: evaluate a Lean term and decode it into a Go value via `Lean.ToJson`.
 - `Document.Goals`, `Document.TermGoal`: tactic goals and the expected type at a position.
 
 ## Requirements
