@@ -16,6 +16,15 @@ Under development. Available now:
 - `Eval`: evaluate a Lean term and decode it into a Go value via `Lean.ToJson`.
 - `Document.Goals`, `Document.TermGoal`: tactic goals and the expected type at a position.
 
+## CLI
+
+```sh
+go install github.com/dak2/golemma/cmd/golemma@latest
+golemma axioms Spec.lean          # axioms of every declaration; exit 1 on sorry
+golemma -d . axioms Spec.lean Spec.step
+golemma version
+```
+
 ## Requirements
 
 - Go 1.23+

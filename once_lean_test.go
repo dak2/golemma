@@ -15,7 +15,7 @@ import (
 
 func skipWithoutLean(t *testing.T) Toolchain {
 	t.Helper()
-	tc, err := findToolchain(context.Background())
+	tc, err := FindToolchain(context.Background())
 	var nf *ToolchainNotFoundError
 	if errors.As(err, &nf) {
 		t.Skip(err)
