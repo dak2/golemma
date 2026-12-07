@@ -6,6 +6,7 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -31,12 +32,18 @@ const header = "import Lean\n"
 var (
 	//go:embed axioms.lean
 	axiomsLean string
+	//go:embed bind.lean
+	bindLean string
+	//go:embed call.lean
+	callLean string
 	//go:embed declarations.lean
 	declarationsLean string
 	//go:embed eval.lean
 	evalLean string
 	//go:embed float.lean
 	floatLean string
+	//go:embed signature.lean
+	signatureLean string
 )
 
 var floatLines = strings.Count(floatLean, "\n")
@@ -82,6 +89,45 @@ func Declarations(src string) Wrapped {
 // Eval wraps src with a command printing term as JSON via Lean.ToJson.
 func Eval(src, term string) Wrapped {
 	return wrap(src, fill(evalLean, "{{TERM}}", term))
+}
+
+// Signature wraps src with a command reporting the parameter and result
+// types of the function name. It fails if name is not a valid Lean name.
+func Signature(src, name string) (Wrapped, error) {
+	id, err := leanIdent(name)
+	if err != nil {
+		return Wrapped{}, err
+	}
+	return wrap(src, bindLean+fill(signatureLean, "{{NAME}}", id)), nil
+}
+
+// Call wraps src with a command applying the function name to args, each
+// the JSON of an argument, and printing the result as JSON. Lean infers
+// each argument's type from name's signature.
+func Call(src, name string, args []string) (Wrapped, error) {
+	fn, err := leanIdent(name)
+	if err != nil {
+		return Wrapped{}, err
+	}
+	var dec, app strings.Builder
+	for i, a := range args {
+		fmt.Fprintf(&dec, "  let a%d ← GolemmaBind.decode _ %s\n", i, leanString(a))
+		fmt.Fprintf(&app, " a%d", i)
+	}
+	return wrap(src, bindLean+fill(callLean, "{{DECODE}}", dec.String(), "{{FUNC}}", fn, "{{ARGS}}", app.String())), nil
+}
+
+// leanIdent quotes each component of name, so any name parses as one
+// identifier.
+func leanIdent(name string) (string, error) {
+	parts := strings.Split(name, ".")
+	for i, p := range parts {
+		if p == "" || strings.ContainsAny(p, "«»\n") {
+			return "", fmt.Errorf("invalid Lean name %q", name)
+		}
+		parts[i] = "«" + p + "»"
+	}
+	return strings.Join(parts, "."), nil
 }
 
 // UserLine maps a line of Text to the user's source. ok is false for lines
