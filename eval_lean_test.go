@@ -69,3 +69,34 @@ func TestLeanEvalErrors(t *testing.T) {
 		t.Errorf("after errors: %v, %v", n, err)
 	}
 }
+
+func TestLeanEvalFloat(t *testing.T) {
+	s := startLean(t, Options{})
+	defer s.Close()
+	ctx := context.Background()
+	src := "import Lean.Data.Json\n\nstructure Sample where\n  v : Float\nderiving Lean.ToJson\n"
+
+	for term, want := range map[string]float64{
+		"0.1 + 0.2":      0.30000000000000004,
+		"1.0 / 3.0":      1.0 / 3.0,
+		"-2.5e300":       -2.5e300,
+		"Float.ofBits 1": 5e-324,
+		"2.0 ^ 80.0":     1 << 80,
+	} {
+		got, err := Eval[float64](ctx, s, term, src)
+		if err != nil || got != want {
+			t.Errorf("%s: %v, %v; want %v", term, got, err, want)
+		}
+	}
+	type sample struct {
+		V float64 `json:"v"`
+	}
+	got, err := Eval[sample](ctx, s, "{ v := 0.1 : Sample }", src)
+	if err != nil || got.V != 0.1 {
+		t.Errorf("derived: %+v, %v", got, err)
+	}
+	nan, err := Eval[string](ctx, s, "0.0 / 0.0", src)
+	if err != nil || nan != "NaN" {
+		t.Errorf("NaN: %q, %v", nan, err)
+	}
+}

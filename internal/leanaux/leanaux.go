@@ -26,11 +26,7 @@ func Report(msg string) (string, bool) {
 	return "", false
 }
 
-// Not inserted after the user's imports: a fixed first line keeps the
-// user's positions a plain line offset away.
 const header = "import Lean\n"
-
-var headerLines = strings.Count(header, "\n")
 
 var (
 	//go:embed axioms.lean
@@ -39,20 +35,35 @@ var (
 	declarationsLean string
 	//go:embed eval.lean
 	evalLean string
+	//go:embed float.lean
+	floatLean string
 )
 
-// Wrapped is user source with golemma's header and trailing commands.
+var floatLines = strings.Count(floatLean, "\n")
+
+// Wrapped is user source with golemma's header and helpers. Its lines are:
+// "import Lean", the user's header (imports), float.lean, the rest of the
+// user's source, and a trailing command.
 type Wrapped struct {
 	Text      string
-	userLines int
+	headLines int // lines of the user's header
+	bodyLines int // lines of the rest of the user's source
 }
 
 func wrap(src, cmd string) Wrapped {
 	if !strings.HasSuffix(src, "\n") {
 		src += "\n"
 	}
-	return Wrapped{Text: header + src + cmd, userLines: strings.Count(src, "\n")}
+	head, body := splitHeader(src)
+	return Wrapped{
+		Text:      header + head + floatLean + body + cmd,
+		headLines: strings.Count(head, "\n"),
+		bodyLines: strings.Count(body, "\n"),
+	}
 }
+
+// bodyStart is the first line of the user's body in Text.
+func (w Wrapped) bodyStart() int { return 1 + w.headLines + floatLines + 1 }
 
 // Axioms wraps src with a command reporting the axioms name depends on.
 func Axioms(src, name string) Wrapped {
@@ -63,7 +74,7 @@ func Axioms(src, name string) Wrapped {
 // and its axioms.
 func Declarations(src string) Wrapped {
 	w := wrap(src, "")
-	from, to := headerLines+1, headerLines+w.userLines
+	from, to := w.bodyStart(), w.bodyStart()+w.bodyLines-1
 	w.Text += fill(declarationsLean, "{{FROM}}", strconv.Itoa(from), "{{TO}}", strconv.Itoa(to))
 	return w
 }
@@ -76,8 +87,13 @@ func Eval(src, term string) Wrapped {
 // UserLine maps a line of Text to the user's source. ok is false for lines
 // golemma added.
 func (w Wrapped) UserLine(line int) (int, bool) {
-	l := line - headerLines
-	return l, l >= 1 && l <= w.userLines
+	if l := line - 1; l >= 1 && l <= w.headLines {
+		return l, true
+	}
+	if i := line - w.bodyStart(); i >= 0 && i < w.bodyLines {
+		return w.headLines + 1 + i, true
+	}
+	return 0, false
 }
 
 func fill(tmpl string, kv ...string) string {
