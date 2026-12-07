@@ -3,10 +3,17 @@
 // Usage:
 //
 //	golemma [-d DIR] axioms FILE [NAME]
+//	golemma [-d DIR] goals FILE LINE:COL
+//	golemma [-d DIR] check [-paranoid]
 //	golemma version
 //
 // axioms prints the axioms NAME depends on, or those of every declaration in
 // FILE, and exits 1 if any depends on sorryAx, so it can be a CI step.
+//
+// goals prints the tactic goals at LINE:COL (1-based line, 0-based column),
+// or the expected type when the position is in a term.
+//
+// check runs lake check in the project and exits 1 if it fails.
 package main
 
 import (
@@ -16,28 +23,39 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/dak2/golemma"
 )
 
 const usage = `usage:
-  golemma [-d DIR] axioms FILE [NAME]  print axioms; exit 1 on sorryAx
-  golemma version                      print golemma and Lean versions
+  golemma [-d DIR] axioms FILE [NAME]   print axioms; exit 1 on sorryAx
+  golemma [-d DIR] goals FILE LINE:COL  print goals (1-based line, 0-based column)
+  golemma [-d DIR] check [-paranoid]    run lake check; exit 1 on failure
+  golemma version                       print golemma and Lean versions
 
 flags:
 `
 
 const (
 	exitOK    = 0
-	exitFound = 1 // sorryAx found
+	exitFound = 1 // sorryAx found or check failed
 	exitError = 2
 )
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+	// Not the default signal handling: Lean and lake run in their own process
+	// group, so they would outlive golemma on Ctrl-C.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -65,6 +83,25 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return exitError
 		}
 		code, err = axioms(ctx, opts, rest, stdout)
+	case "goals":
+		if len(rest) != 2 {
+			fs.Usage()
+			return exitError
+		}
+		code, err = goals(ctx, opts, rest[0], rest[1], stdout)
+	case "check":
+		cfs := flag.NewFlagSet("check", flag.ContinueOnError)
+		cfs.SetOutput(stderr)
+		cfs.Usage = fs.Usage
+		paranoid := cfs.Bool("paranoid", false, "also run Lean's external checkers")
+		if err := cfs.Parse(rest); err != nil {
+			return exitError
+		}
+		if cfs.NArg() != 0 {
+			fs.Usage()
+			return exitError
+		}
+		code, err = check(ctx, golemma.CheckOptions{Project: *dir, Paranoid: *paranoid}, stdout)
 	case "version":
 		code, err = version(ctx, stdout)
 	default:
@@ -119,6 +156,84 @@ func axioms(ctx context.Context, opts golemma.Options, args []string, w io.Write
 		}
 	}
 	return code, nil
+}
+
+func goals(ctx context.Context, opts golemma.Options, file, at string, w io.Writer) (int, error) {
+	pos, err := parsePos(at)
+	if err != nil {
+		return exitError, err
+	}
+	src, err := os.ReadFile(file)
+	if err != nil {
+		return exitError, err
+	}
+	s, err := golemma.Start(ctx, opts)
+	if err != nil {
+		return exitError, err
+	}
+	defer s.Close()
+
+	d := s.Document(docName(opts.Project, file))
+	defer d.Close()
+	gs, err := d.Goals(ctx, string(src), pos)
+	if err != nil {
+		return exitError, err
+	}
+	if gs == nil {
+		g, err := d.TermGoal(ctx, string(src), pos)
+		if err != nil {
+			return exitError, err
+		}
+		if g == nil {
+			return exitError, fmt.Errorf("golemma: no goal at %s:%s", file, at)
+		}
+		gs = []golemma.Goal{*g}
+	}
+	if len(gs) == 0 {
+		fmt.Fprintln(w, "no goals")
+	}
+	for i, g := range gs {
+		if i > 0 {
+			fmt.Fprintln(w)
+		}
+		fmt.Fprintln(w, g.Text)
+	}
+	return exitOK, nil
+}
+
+func parsePos(s string) (golemma.Pos, error) {
+	l, c, ok := strings.Cut(s, ":")
+	line, err1 := strconv.Atoi(l)
+	col, err2 := strconv.Atoi(c)
+	if !ok || err1 != nil || err2 != nil || line < 1 || col < 0 {
+		return golemma.Pos{}, fmt.Errorf("golemma: bad position %q, want LINE:COL", s)
+	}
+	return golemma.Pos{Line: line, Column: col}, nil
+}
+
+// docName names file relative to the project root, so that a project file
+// elaborates as its own module.
+func docName(project, file string) string {
+	root, err1 := filepath.Abs(project)
+	abs, err2 := filepath.Abs(file)
+	if err1 == nil && err2 == nil {
+		if rel, err := filepath.Rel(root, abs); err == nil && filepath.IsLocal(rel) {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return filepath.Base(file)
+}
+
+func check(ctx context.Context, opts golemma.CheckOptions, w io.Writer) (int, error) {
+	r, err := golemma.Check(ctx, opts)
+	if err != nil {
+		return exitError, err
+	}
+	fmt.Fprint(w, r.Output)
+	if !r.Success {
+		return exitFound, nil
+	}
+	return exitOK, nil
 }
 
 func version(ctx context.Context, w io.Writer) (int, error) {
