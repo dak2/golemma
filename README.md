@@ -59,6 +59,10 @@ go test ./...   # tests that need Lean are skipped when it is not installed
 GOLEMMA_TEST_LAKE_CHECK=1 go test -run Check .   # also run lake check (slow)
 ```
 
+## Release
+
+release-please keeps a release PR with the next version and CHANGELOG, built from Conventional Commit PR titles (`feat:`, `fix:`, `feat!:`). Merging it tags the version and publishes it to pkg.go.dev. Before v1, `feat` bumps the minor and `fix` the patch.
+
 ## Docs
 
 - [Design](docs/design.md): principles and non-goals
