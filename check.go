@@ -39,7 +39,7 @@ type CheckReport struct {
 //
 // A project without defaultTargets checks nothing and succeeds (Lean v4.36.0).
 func Check(ctx context.Context, opts CheckOptions) (*CheckReport, error) {
-	tc, err := findToolchain(ctx)
+	tc, err := FindToolchain(ctx)
 	if err != nil {
 		return nil, err
 	}
