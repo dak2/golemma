@@ -18,6 +18,7 @@ Under development. Available now:
 - `Eval`: evaluate a Lean term and decode it into a Go value via `Lean.ToJson`.
   `Float` values round-trip exactly (Lean's own `ToJson Float` keeps 6 digits); NaN and infinities arrive as the strings `"NaN"`, `"Infinity"`, `"-Infinity"`. This applies to instances derived in the source passed to `Eval`, not in imported modules.
 - `Bind0`〜`Bind4`: bind a Lean function as a typed Go function. Go and Lean types are checked at bind time. A call takes about 30 ms.
+- Package `lean`: `Pair`, `UInt64`, `USize`, and unbounded `Nat` and `Int` for Lean values the Go standard types cannot hold. They work with `Eval` and `Bind`.
 - `Document.Goals`, `Document.TermGoal`: tactic goals and the expected type at a position.
 
 ## CLI
