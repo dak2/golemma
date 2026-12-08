@@ -1,5 +1,7 @@
 # golemma
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/dak2/golemma.svg)](https://pkg.go.dev/github.com/dak2/golemma)
+
 Go client for the Lean 4 language server. Write logic in Lean, prove it, and call it from Go.
 
 golemma runs `lean --server` (or `lake serve` in a Lake project) as a child process and talks JSON-RPC over stdio. No cgo, no Lean-side packages.
@@ -60,3 +62,7 @@ GOLEMMA_TEST_LAKE_CHECK=1 go test -run Check .   # also run lake check (slow)
 ## Docs
 
 - [Design](docs/design.md): principles and non-goals
+
+## License
+
+[MIT](LICENSE)
