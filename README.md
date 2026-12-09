@@ -25,6 +25,8 @@ Under development. Available now:
 go install github.com/dak2/golemma/cmd/golemma@latest
 golemma axioms Spec.lean          # axioms of every declaration; exit 1 on sorry
 golemma -d . axioms Spec.lean Spec.step
+golemma goals Spec.lean 12:4      # goals at line 12, column 4 (0-based)
+golemma -d . check                # lake check; exit 1 on failure
 golemma version
 ```
 

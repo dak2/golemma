@@ -28,7 +28,7 @@ func runCLI(args ...string) (int, string, string) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"nope"}, {"axioms"}, {"-x"}} {
+	for _, args := range [][]string{nil, {"nope"}, {"axioms"}, {"-x"}, {"goals", "A.lean"}, {"check", "x"}, {"check", "-x"}} {
 		if code, _, stderr := runCLI(args...); code != exitError || !strings.Contains(stderr, "usage:") {
 			t.Errorf("%v: code %d, stderr %q", args, code, stderr)
 		}
@@ -68,5 +68,55 @@ func TestLeanVersion(t *testing.T) {
 	code, out, _ := runCLI("version")
 	if code != exitOK || !strings.HasPrefix(out, "golemma ") || !strings.Contains(out, "Lean (version 4.") {
 		t.Errorf("code %d, out %q", code, out)
+	}
+}
+
+func TestParsePos(t *testing.T) {
+	if p, err := parsePos("3:4"); err != nil || p != (golemma.Pos{Line: 3, Column: 4}) {
+		t.Errorf("3:4: %v, %v", p, err)
+	}
+	for _, s := range []string{"3", "0:1", "1:-1", "a:b", ""} {
+		if _, err := parsePos(s); err == nil {
+			t.Errorf("%q: no error", s)
+		}
+	}
+}
+
+func TestDocName(t *testing.T) {
+	dir := t.TempDir()
+	if got := docName(dir, filepath.Join(dir, "Demo", "A.lean")); got != "Demo/A.lean" {
+		t.Errorf("inside: %q", got)
+	}
+	if got := docName(dir, filepath.Join(filepath.Dir(dir), "B.lean")); got != "B.lean" {
+		t.Errorf("outside: %q", got)
+	}
+}
+
+func TestLeanGoals(t *testing.T) {
+	skipWithoutLean(t)
+	file := filepath.Join(t.TempDir(), "A.lean")
+	if err := os.WriteFile(file, []byte("theorem t (n : Nat) : n + 0 = n := by\n  simp\ndef x : Nat := 1 + 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if code, out, _ := runCLI("goals", file, "2:2"); code != exitOK || !strings.Contains(out, "⊢ n + 0 = n") {
+		t.Errorf("tactic: code %d, out %q", code, out)
+	}
+	if code, out, _ := runCLI("goals", file, "2:6"); code != exitOK || out != "no goals\n" {
+		t.Errorf("solved: code %d, out %q", code, out)
+	}
+	if code, out, _ := runCLI("goals", file, "3:15"); code != exitOK || !strings.Contains(out, "⊢ Nat") {
+		t.Errorf("term: code %d, out %q", code, out)
+	}
+	if code, _, stderr := runCLI("goals", file, "9:0"); code != exitError || !strings.Contains(stderr, "no goal at") {
+		t.Errorf("none: code %d, stderr %q", code, stderr)
+	}
+}
+
+func TestLeanCheckUnavailable(t *testing.T) {
+	skipWithoutLean(t)
+	code, _, stderr := runCLI("-d", t.TempDir(), "check")
+	if code != exitError || !strings.Contains(stderr, "lake check unavailable") {
+		t.Errorf("code %d, stderr %q", code, stderr)
 	}
 }
