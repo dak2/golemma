@@ -105,3 +105,14 @@ func TestWrapEmpty(t *testing.T) {
 		t.Errorf("helper line counted as user line: %q", w.Text)
 	}
 }
+
+func TestLeanIdent(t *testing.T) {
+	if got, err := leanIdent("Spec.step'"); err != nil || got != "«Spec».«step'»" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	for _, n := range []string{"", "a..b", "a»", "a\nb"} {
+		if _, err := leanIdent(n); err == nil {
+			t.Errorf("%q: no error", n)
+		}
+	}
+}
