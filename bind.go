@@ -46,7 +46,7 @@ func Bind1[A, R any](ctx context.Context, s *Server, name, src string) (func(con
 // A nil slice is sent as [], since Lean's List and Array reject null.
 // NaN and infinities do not cross as Go floats, since JSON has no numbers
 // for them; use json.RawMessage, which carries them as "NaN", "Infinity"
-// and "-Infinity".
+// and "-Infinity". -0.0 arrives as 0.
 //
 // Each call elaborates src with the call appended in a scratch document.
 // Lean reuses the unchanged part, so a call costs about one command.

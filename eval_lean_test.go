@@ -79,6 +79,8 @@ func TestLeanEvalFloat(t *testing.T) {
 	src := "import Lean.Data.Json\n\nstructure Sample where\n  v : Float\nderiving Lean.ToJson\n"
 
 	for term, want := range map[string]float64{
+		"0.0":            0,
+		"-0.0":           0,
 		"0.1 + 0.2":      0.30000000000000004,
 		"1.0 / 3.0":      1.0 / 3.0,
 		"-2.5e300":       -2.5e300,
