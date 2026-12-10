@@ -29,8 +29,19 @@ golemma axioms Spec.lean          # axioms of every declaration; exit 1 on sorry
 golemma -d . axioms Spec.lean Spec.step
 golemma goals Spec.lean 12:4      # goals at line 12, column 4 (0-based)
 golemma -d . check                # lake check; exit 1 on failure
+golemma gen -src Spec.lean -types Session -pkg spec
 golemma version
 ```
+
+## Generating Go types
+
+`golemma gen` writes Go types for Lean structures, matching the JSON of Lean's derived `ToJson`/`FromJson`, with `LeanType()` for `Bind`:
+
+```go
+//go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -o spec_gen.go
+```
+
+Fields reaching other structures generate those too. `-src FILE` elaborates a single Lean file instead of, or after, `-import`. Inductive types are not supported yet.
 
 ## Requirements
 

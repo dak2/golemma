@@ -1,0 +1,47 @@
+namespace GolemmaDescribe
+open Lean Meta
+
+partial def constNames (j : Json) : Array String :=
+  let n := (j.getObjValAs? String "name").toOption.toArray
+  let args := ((j.getObjValAs? (Array Json) "args").toOption.getD #[]).flatMap constNames
+  n ++ args
+
+def run (roots : Array Name) (leaves : Array String) : MetaM Json := do
+  let env ← getEnv
+  let mut seen : NameSet := {}
+  let mut queue := roots
+  let mut out := #[]
+  let mut i := 0
+  while i < queue.size do
+    let n := queue[i]!
+    i := i + 1
+    if seen.contains n then continue
+    seen := seen.insert n
+    let some (.inductInfo info) := env.find? n
+      | throwError "golemma: {n} is not a structure or inductive type"
+    unless info.numParams == 0 && info.numIndices == 0 && info.levelParams.isEmpty do
+      throwError "golemma: {n} has parameters, indices or universe parameters"
+    unless isStructure env n do
+      out := out.push <| Json.mkObj [("name", toJson n.toString), ("kind", "inductive")]
+      continue
+    let mut fields := #[]
+    for f in getStructureFieldsFlattened env n (includeSubobjectFields := false) do
+      let t ← try
+          withLocalDeclD `x (mkConst n) fun x => do
+            GolemmaBind.typeTree (← inferType (← mkProjection x f))
+        catch e => throwError "{n}.{f}: {e.toMessageData}"
+      for c in constNames t do
+        unless leaves.contains c do queue := queue.push c.toName
+      fields := fields.push <| Json.mkObj [("name", toJson f.toString), ("type", t)]
+    out := out.push <| Json.mkObj [("name", toJson n.toString), ("kind", "structure"),
+      ("fields", Json.arr fields)]
+  return Json.arr out
+end GolemmaDescribe
+
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  let mut roots := #[]
+  for n in #[{{NAMES}}] do
+    roots := roots.push (← liftCoreM <| realizeGlobalConstNoOverload (mkIdent n))
+  let out ← liftTermElabM <| GolemmaDescribe.run roots #[{{LEAVES}}]
+  logInfo m!"{{MARKER}}{out.compress}"
