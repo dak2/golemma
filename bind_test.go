@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"github.com/dak2/golemma/lean"
 )
 
 type session struct{}
@@ -34,6 +36,10 @@ func TestMatchType(t *testing.T) {
 		{reflect.TypeFor[session](), lt("Spec.Session")},
 		{reflect.TypeFor[ptrSession](), lt("Spec.Session")},
 		{reflect.TypeFor[json.RawMessage](), lt("Prod", lt("Nat"), lt("Nat"))},
+		{reflect.TypeFor[lean.Pair[uint64, lean.Pair[string, bool]]](), lt("Prod", lt("Nat"), lt("Prod", lt("String"), lt("Bool")))},
+		{reflect.TypeFor[lean.UInt64](), lt("UInt64")},
+		{reflect.TypeFor[lean.Nat](), lt("Nat")},
+		{reflect.TypeFor[[]lean.Int](), lt("List", lt("Int"))},
 		{reflect.TypeFor[any](), lt("Spec.Other")},
 	}
 	for _, c := range ok {
@@ -56,6 +62,9 @@ func TestMatchType(t *testing.T) {
 		{reflect.TypeFor[event](), lt("Spec.Event"), "arg 1"},
 		{reflect.TypeFor[uint8](), lt("UInt8"), "arg 1"},
 		{reflect.TypeFor[uint64](), lt("UInt64"), "arg 1"},
+		{reflect.TypeFor[lean.Pair[uint64, string]](), lt("Prod", lt("Nat"), lt("Nat")), "arg 1 > snd"},
+		{reflect.TypeFor[lean.Pair[uint64, string]](), lt("List", lt("Nat")), "arg 1"},
+		{reflect.TypeFor[lean.Nat](), lt("Int"), "arg 1"},
 		{reflect.TypeFor[uint64](), lt("Option", lt("Nat")), "arg 1"},
 		{reflect.TypeFor[*ptrSession](), lt("Spec.Session"), "arg 1"},
 	}
@@ -113,5 +122,13 @@ func TestEmptySlicesCycle(t *testing.T) {
 	s[0] = s
 	if _, err := json.Marshal(emptySlices(reflect.ValueOf(s)).Interface()); err == nil {
 		t.Error("slice cycle: no error")
+	}
+}
+
+func TestEmptySlicesInPair(t *testing.T) {
+	in := lean.Pair[[]string, *lean.Pair[[]int, bool]]{Snd: &lean.Pair[[]int, bool]{}}
+	b, err := json.Marshal(emptySlices(reflect.ValueOf(in)).Interface())
+	if err != nil || string(b) != `[[],[[],false]]` {
+		t.Errorf("got %s, %v", b, err)
 	}
 }

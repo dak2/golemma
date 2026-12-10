@@ -5,9 +5,12 @@ package golemma
 import (
 	"context"
 	"errors"
+	"math/big"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/dak2/golemma/lean"
 )
 
 const bindSrc = `structure Session where
@@ -24,6 +27,8 @@ def scale (xs : List Score) (k : Score) (neg : Bool) : Array Score :=
   (xs.map fun x => if neg then -x * k else x * k).toArray
 def pick (a : Option Int) (b c : Int) (d : Unit) : Int := a.getD (b - c)
 def poly {α} (a : α) : α := a
+def swap (p : Nat × List String) (big : Nat) (u : UInt64) : (List String × Nat) × UInt64 :=
+  ((p.2, p.1 + big), u + 1)
 `
 
 type sessionV struct {
@@ -135,5 +140,32 @@ func BenchmarkLeanBindCall(b *testing.B) {
 		if _, err := step(ctx, sessionV{Count: uint64(i)}, "m"); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestLeanBindLeanTypes(t *testing.T) {
+	s := startLean(t, Options{})
+	defer s.Close()
+	ctx := context.Background()
+
+	type in = lean.Pair[uint64, []string]
+	type out = lean.Pair[lean.Pair[[]string, lean.Nat], lean.UInt64]
+	swap, err := Bind3[in, lean.Nat, lean.UInt64, out](ctx, s, "swap", bindSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, _ := new(big.Int).SetString("100000000000000000000", 10)
+	n, _ := lean.NewNat(x)
+	got, err := swap(ctx, in{Fst: 1}, n, 1<<64-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Fst.Fst) != 0 || got.Fst.Snd.String() != "100000000000000000001" || got.Snd != 0 {
+		t.Errorf("swap: %+v", got)
+	}
+
+	var sm *SchemaMismatchError
+	if _, err := Bind3[lean.Pair[uint64, string], lean.Nat, lean.UInt64, out](ctx, s, "swap", bindSrc); !errors.As(err, &sm) || sm.Path != "arg 1 > snd" {
+		t.Errorf("mismatch: %v", err)
 	}
 }

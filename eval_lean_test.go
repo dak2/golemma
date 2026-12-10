@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/dak2/golemma/lean"
 )
 
 func TestLeanEval(t *testing.T) {
@@ -98,5 +100,28 @@ func TestLeanEvalFloat(t *testing.T) {
 	nan, err := Eval[string](ctx, s, "0.0 / 0.0", src)
 	if err != nil || nan != "NaN" {
 		t.Errorf("NaN: %q, %v", nan, err)
+	}
+}
+
+func TestLeanEvalLeanTypes(t *testing.T) {
+	s := startLean(t, Options{})
+	defer s.Close()
+	ctx := context.Background()
+
+	p, err := Eval[lean.Pair[uint64, lean.Pair[string, bool]]](ctx, s, `(1, "a", true)`, "")
+	if want := (lean.Pair[uint64, lean.Pair[string, bool]]{Fst: 1, Snd: lean.Pair[string, bool]{Fst: "a", Snd: true}}); err != nil || p != want {
+		t.Errorf("Pair: %+v, %v", p, err)
+	}
+	u, err := Eval[[]lean.UInt64](ctx, s, "[(0 : UInt64) - 1, 7]", "")
+	if err != nil || !reflect.DeepEqual(u, []lean.UInt64{1<<64 - 1, 7}) {
+		t.Errorf("UInt64: %v, %v", u, err)
+	}
+	n, err := Eval[lean.Nat](ctx, s, "2 ^ 100", "")
+	if err != nil || n.String() != "1267650600228229401496703205376" {
+		t.Errorf("Nat: %v, %v", n, err)
+	}
+	i, err := Eval[lean.Int](ctx, s, "-(2 ^ 100 : Int)", "")
+	if err != nil || i.String() != "-1267650600228229401496703205376" {
+		t.Errorf("Int: %v, %v", i, err)
 	}
 }

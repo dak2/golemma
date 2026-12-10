@@ -200,6 +200,14 @@ func matchType(t reflect.Type, l leanType, path string) *SchemaMismatchError {
 		// Not matched by LeanType: a nil interface has no method to call, and
 		// encoding/json cannot decode into one.
 		return mismatch("interface types are not supported")
+	case isPair(t):
+		if l.Name != "Prod" || len(l.Args) != 2 {
+			return mismatch("")
+		}
+		if err := matchType(t.Field(0).Type, l.Args[0], path+" > fst"); err != nil {
+			return err
+		}
+		return matchType(t.Field(1).Type, l.Args[1], path+" > snd")
 	case reflect.PointerTo(t).Implements(valueType):
 		// Not reflect.Zero: LeanType may have a pointer receiver.
 		if got := reflect.New(t).Interface().(lean.Value).LeanType(); got != l.Name || len(l.Args) > 0 {
@@ -228,8 +236,10 @@ func matchType(t reflect.Type, l leanType, path string) *SchemaMismatchError {
 		if k == reflect.Slice && t.Elem().Kind() != reflect.Uint8 {
 			return elem("element")
 		}
-	case "Prod", "UInt64", "USize":
-		return mismatch("not supported yet")
+	case "Prod":
+		return mismatch("use lean.Pair")
+	case "UInt64", "USize":
+		return mismatch("use lean." + l.Name)
 	default:
 		if noToJson[l.Name] {
 			return mismatch("Lean has no ToJson instance for it")
@@ -269,7 +279,15 @@ func call[R any](ctx context.Context, s *Server, name, src string, args ...any) 
 	return r, nil
 }
 
-var marshalerType = reflect.TypeFor[json.Marshaler]()
+var (
+	marshalerType = reflect.TypeFor[json.Marshaler]()
+	pairType      = reflect.TypeFor[lean.Pair[int, int]]()
+)
+
+// isPair reports whether t is an instance of lean.Pair.
+func isPair(t reflect.Type) bool {
+	return t.Kind() == reflect.Struct && t.PkgPath() == pairType.PkgPath() && strings.HasPrefix(t.Name(), "Pair[")
+}
 
 // ref identifies a pointer, map or slice that copyEmptySlices is inside.
 type ref struct {
@@ -285,7 +303,10 @@ func emptySlices(v reflect.Value) reflect.Value {
 
 // copyEmptySlices is emptySlices; seen holds the references on the path to v.
 func copyEmptySlices(v reflect.Value, seen map[ref]bool) reflect.Value {
-	if !v.IsValid() || v.Type().Implements(marshalerType) {
+	// Not stopped at lean.Pair: its MarshalJSON would write nil slices inside
+	// it as null.
+	if !v.IsValid() || v.Type().Implements(marshalerType) && !isPair(v.Type()) &&
+		!(v.Kind() == reflect.Pointer && isPair(v.Type().Elem())) {
 		return v
 	}
 	t := v.Type()
