@@ -16,7 +16,7 @@ Under development. Available now:
 - `Check`: run `lake check` to replay a project through the kernel (Linux, needs `bwrap`).
 - `Axioms`, `DeclarationAxioms`: list the axioms declarations depend on, e.g. to find `sorry` in CI.
 - `Eval`: evaluate a Lean term and decode it into a Go value via `Lean.ToJson`.
-  `Float` values round-trip exactly (Lean's own `ToJson Float` keeps 6 digits); NaN and infinities arrive as the strings `"NaN"`, `"Infinity"`, `"-Infinity"`. This applies to instances derived in the source passed to `Eval`, not in imported modules.
+  `Float` values round-trip exactly (Lean's own `ToJson Float` keeps 6 digits); NaN and infinities arrive as the strings `"NaN"`, `"Infinity"`, `"-Infinity"`, and `-0.0` as `0`. This applies to instances derived in the source passed to `Eval`, not in imported modules.
 - `Bind0`〜`Bind4`: bind a Lean function as a typed Go function. Go and Lean types are checked at bind time. A call takes about 30 ms.
 - `Document.Goals`, `Document.TermGoal`: tactic goals and the expected type at a position.
 

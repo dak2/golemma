@@ -63,7 +63,7 @@ func TestLeanBind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, err := scale(ctx, []float64{0.1, 5e-324}, 3, false); err != nil || !reflect.DeepEqual(v, []float64{0.30000000000000004, 1.5e-323}) {
+	if v, err := scale(ctx, []float64{0.1, 5e-324, 0}, 3, false); err != nil || !reflect.DeepEqual(v, []float64{0.30000000000000004, 1.5e-323, 0}) {
 		t.Errorf("scale: %v, %v", v, err)
 	}
 

@@ -10,6 +10,8 @@ def toJsonExact (x : Float) : Lean.Json :=
     let mag : Nat := if e == 0 then f else f + 2 ^ 52
     let m : Int := if bits >>> 63 == 1 then -(mag : Int) else mag
     let ex : Int := if e == 0 then -1074 else (e : Int) - 1075
-    if ex ≥ 0 then .num ⟨m * 2 ^ ex.toNat, 0⟩ else .num ⟨m * 5 ^ (-ex).toNat, (-ex).toNat⟩
+    -- Not ⟨0, e⟩: v4.36 prints it as invalid JSON like "0.e-1064". -0.0 becomes 0: JsonNumber has no -0.
+    if m == 0 then .num 0
+    else if ex ≥ 0 then .num ⟨m * 2 ^ ex.toNat, 0⟩ else .num ⟨m * 5 ^ (-ex).toNat, (-ex).toNat⟩
 instance (priority := high) instToJsonFloat : Lean.ToJson Float := ⟨toJsonExact⟩
 end GolemmaFloat
