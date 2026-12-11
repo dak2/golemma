@@ -6,10 +6,18 @@ partial def constNames (j : Json) : Array String :=
   let args := ((j.getObjValAs? (Array Json) "args").toOption.getD #[]).flatMap constNames
   n ++ args
 
-def run (roots : Array Name) (leaves : Array String) : MetaM Json := do
+def run (roots funcs : Array Name) (leaves : Array String) : MetaM Json := do
   let env ← getEnv
   let mut seen : NameSet := {}
   let mut queue := roots
+  let mut sigs := #[]
+  for f in funcs do
+    let sig ← try GolemmaBind.signature f
+      catch e => throwError "{f}: {e.toMessageData}"
+    for t in (sig.getObjValD "params").getArr?.toOption.getD #[] |>.push (sig.getObjValD "result") do
+      for k in constNames t do
+        unless leaves.contains k do queue := queue.push k.toName
+    sigs := sigs.push sig
   let mut out := #[]
   let mut i := 0
   while i < queue.size do
@@ -55,13 +63,11 @@ def run (roots : Array Name) (leaves : Array String) : MetaM Json := do
       fields := fields.push <| Json.mkObj [("name", toJson f.toString), ("type", t)]
     out := out.push <| Json.mkObj [("name", toJson n.toString), ("kind", "structure"),
       ("fields", Json.arr fields)]
-  return Json.arr out
+  return Json.mkObj [("types", Json.arr out), ("funcs", Json.arr sigs)]
 end GolemmaDescribe
 
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
-  let mut roots := #[]
-  for n in #[{{NAMES}}] do
-    roots := roots.push (← liftCoreM <| realizeGlobalConstNoOverload (mkIdent n))
-  let out ← liftTermElabM <| GolemmaDescribe.run roots #[{{LEAVES}}]
+  let resolve (ns : Array Name) := ns.mapM fun n => liftCoreM <| realizeGlobalConstNoOverload (mkIdent n)
+  let out ← liftTermElabM <| GolemmaDescribe.run (← resolve #[{{NAMES}}]) (← resolve #[{{FUNCS}}]) #[{{LEAVES}}]
   logInfo m!"{{MARKER}}{out.compress}"

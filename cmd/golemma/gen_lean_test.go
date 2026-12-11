@@ -54,6 +54,8 @@ structure Holder where
   more : List (Option Ty)
 deriving Lean.ToJson, Lean.FromJson
 
+private def bump (n : Nat) : Nat := n + 1
+
 def grow (h : Holder) : Holder :=
   { h with ty := .union h.ty (.wrap [.top, .name "n" none]), more := some .top :: h.more }
 `
@@ -68,7 +70,7 @@ func TestLeanGenerate(t *testing.T) {
 		t.Fatal(err)
 	}
 	gen := filepath.Join(dir, "spec_gen.go")
-	if code, _, stderr := runGen("-src", src, "-types", "Session,Holder,Color", "-pkg", "main", "-o", gen); code != 0 {
+	if code, _, stderr := runGen("-src", src, "-types", "Color", "-funcs", "step,grow,bump,step", "-pkg", "main", "-o", gen); code != 0 {
 		t.Fatalf("code %d: %s", code, stderr)
 	}
 
@@ -84,35 +86,34 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/dak2/golemma"
 )
 
 func main() {
 	ctx := context.Background()
-	src, _ := os.ReadFile(os.Args[1])
 	s, err := golemma.Start(ctx, golemma.Options{})
 	if err != nil {
 		panic(err)
 	}
 	defer s.Close()
-	step, err := golemma.Bind2[Session, string, Session](ctx, s, "step", string(src))
+	f, err := BindFuncs(ctx, s)
 	if err != nil {
 		panic(err)
 	}
-	next, err := step(ctx, Session{ID: 7}, "hi")
+	next, err := f.Step(ctx, Session{ID: 7}, "hi")
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println(next.ID, next.Log[0].Fst, next.Log[0].Snd, *next.Note)
-
-	grow, err := golemma.Bind1[Holder, Holder](ctx, s, "grow", string(src))
+	n, err := f.Bump(ctx, 1)
 	if err != nil {
 		panic(err)
 	}
+	fmt.Println(n)
+
 	tag := uint64(3)
-	h, err := grow(ctx, Holder{Ty: Ty{TyName{S: "a", Tag: &tag}}})
+	h, err := f.Grow(ctx, Holder{Ty: Ty{TyName{S: "a", Tag: &tag}}})
 	if err != nil {
 		panic(err)
 	}
@@ -121,7 +122,7 @@ func main() {
 	}
 	b, _ := json.Marshal(h)
 	fmt.Println(string(b))
-	if _, err := grow(ctx, Holder{Ty: Ty{TyWrap{}}}); err != nil {
+	if _, err := f.Grow(ctx, Holder{Ty: Ty{TyWrap{}}}); err != nil {
 		panic(err)
 	}
 }
@@ -132,11 +133,11 @@ func main() {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("go", "run", ".", src)
+	cmd := exec.Command("go", "run", ".")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
 	out, err := cmd.CombinedOutput()
-	want := "7 0 hi hi\n" + `{"ty":{"union":[{"name":{"s":"a","tag?":3}},{"wrap":["top",{"name":{"s":"n","tag?":null}}]}]},"more":["top"]}`
+	want := "7 0 hi hi\n2\n" + `{"ty":{"union":[{"name":{"s":"a","tag?":3}},{"wrap":["top",{"name":{"s":"n","tag?":null}}]}]},"more":["top"]}`
 	if err != nil || strings.TrimSpace(string(out)) != want {
 		t.Errorf("go run: %v\n%s", err, out)
 	}
@@ -152,15 +153,19 @@ func TestLeanGenerateErrors(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(specLean+"def oops : Nat := \"s\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct{ src, types, want string }{
-		{src, "Missing", "Missing"},
-		{src, "step", "not a structure"},
-		{src, "Proof", "Proof.h: golemma: unsupported type"},
-		{bad, "Session", fmt.Sprintf("Bad.lean:%d:18: Type mismatch", strings.Count(specLean, "\n")+1)},
+	for _, c := range []struct {
+		src, flag, want string
+	}{
+		{src, "-types=Missing", "Missing"},
+		{src, "-types=step", "not a structure"},
+		{src, "-types=Proof", "Proof.h: golemma: unsupported type"},
+		{src, "-funcs=Missing", "Missing"},
+		{src, "-funcs=Base", "Base: golemma: unsupported type"},
+		{bad, "-types=Session", fmt.Sprintf("Bad.lean:%d:18: Type mismatch", strings.Count(specLean, "\n")+1)},
 	} {
-		code, _, stderr := runGen("-src", c.src, "-types", c.types, "-pkg", "p")
+		code, _, stderr := runGen("-src", c.src, c.flag, "-pkg", "p")
 		if code != exitError || !strings.Contains(stderr, c.want) {
-			t.Errorf("%s: code %d, stderr %q", c.types, code, stderr)
+			t.Errorf("%s: code %d, stderr %q", c.flag, code, stderr)
 		}
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -24,7 +25,7 @@ func TestGenerate(t *testing.T) {
 			{"name":"log","type":{"name":"Array","args":[{"name":"Spec.Entry","args":[]}]}}]},
 		{"name":"Spec.Entry","kind":"structure","fields":[
 			{"name":"at","type":{"name":"Prod","args":[{"name":"Int","args":[]},{"name":"Float","args":[]}]}}]}]`)
-	got, err := generate("spec", ts)
+	got, err := generate("spec", description{Types: ts})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,8 +69,16 @@ func TestGenerateErrors(t *testing.T) {
 		{`[{"name":"S","kind":"structure","fields":[{"name":"lean_type","type":{"name":"Nat","args":[]}}]}]`, "already used"},
 		{`[{"name":"S","kind":"structure","fields":[{"name":"n?","type":{"name":"Nat","args":[]}}]}]`, "must have an Option type"},
 	} {
-		if _, err := generate("p", infos(t, c.json)); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := generate("p", description{Types: infos(t, c.json)}); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.json, err, c.want)
+		}
+	}
+}
+
+func TestGoString(t *testing.T) {
+	for in, want := range map[string]string{"a\n\"b\"": "`a\n\"b\"`", "a`b": `"a` + "`" + `b"`, "a\r\n": `"a\r\n"`} {
+		if got := goString(in); got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
 		}
 	}
 }
@@ -89,7 +98,7 @@ func TestGenerateInductive(t *testing.T) {
 		{"name":"wrap","named":false,"args":[{"name":"a","type":{"name":"List","args":[{"name":"Spec.Ty"}]}}]},
 		{"name":"union","named":false,"args":[{"name":"a","type":{"name":"Spec.Ty"}},{"name":"a","type":{"name":"Spec.Ty"}}]}]},
 		{"name":"Spec.Color","kind":"inductive","ctors":[{"name":"red","named":true},{"name":"green","named":true}]}]`)
-	got, err := generate("spec", ts)
+	got, err := generate("spec", description{Types: ts})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,5 +116,56 @@ func TestGenerateInductive(t *testing.T) {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
+	}
+}
+
+func TestGenerateFuncs(t *testing.T) {
+	d := description{
+		Types: infos(t, `[{"name":"Spec.S","kind":"structure","fields":[]}]`),
+		Funcs: []funcInfo{
+			{Name: "Spec.step", Params: []leanType{{Name: "Spec.S"}, {Name: "String"}}, Result: leanType{Name: "Spec.S"}},
+			{Name: "Spec.zero", Result: leanType{Name: "Nat"}},
+		},
+		Source: "import Spec\n",
+	}
+	got, err := generate("spec", d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"import (\n\t\"context\"\n\n\t\"github.com/dak2/golemma\"\n)",
+		"const golemmaSource = `import Spec\n`",
+		"\tStep func(context.Context, S, string) (S, error)\n",
+		"\tZero func(context.Context) (uint64, error)\n",
+		`if f.Step, err = golemma.Bind2[S, string, S](ctx, s, "Spec.step", golemmaSource); err != nil {`,
+		`if f.Zero, err = golemma.Bind0[uint64](ctx, s, "Spec.zero", golemmaSource); err != nil {`,
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+
+	five := make([]leanType, 5)
+	for i := range five {
+		five[i] = leanType{Name: "Nat"}
+	}
+	for _, c := range []struct {
+		d    description
+		want string
+	}{
+		{description{Funcs: []funcInfo{{Name: "A.f", Result: leanType{Name: "Nat"}}, {Name: "B.f", Result: leanType{Name: "Nat"}}}}, "both map to Funcs.F"},
+		{description{Funcs: []funcInfo{{Name: "f", Params: five, Result: leanType{Name: "Nat"}}}}, "at most 4"},
+		{description{Funcs: []funcInfo{{Name: "f", Params: []leanType{{Name: "Char"}}, Result: leanType{Name: "Nat"}}}}, "f: argument 1: Lean has no ToJson"},
+		{description{Types: infos(t, `[{"name":"Funcs","kind":"structure"}]`), Funcs: []funcInfo{{Name: "f", Result: leanType{Name: "Nat"}}}}, "both map to Go type Funcs"},
+	} {
+		if _, err := generate("p", c.d); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%+v: %v, want %q", c.d.Funcs, err, c.want)
+		}
+	}
+}
+
+func TestSplit(t *testing.T) {
+	if got := split(" a,,b, a ,c"); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Errorf("got %q", got)
 	}
 }

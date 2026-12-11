@@ -103,23 +103,37 @@ func Signature(src, name string) (Wrapped, error) {
 	return wrap(src, bindLean+fill(signatureLean, "{{NAME}}", id)), nil
 }
 
-// Describe wraps src with a command reporting the structures names and the
-// user types their fields reach. Types named in leaves are not described.
-func Describe(src string, names, leaves []string) (Wrapped, error) {
-	ids := make([]string, len(names))
-	for i, n := range names {
-		id, err := leanIdent(n)
-		if err != nil {
-			return Wrapped{}, err
-		}
-		ids[i] = "`" + id
+// Describe wraps src with a command reporting the types names, the
+// signatures of the functions funcs in order, and the user types they reach. Types
+// named in leaves are not described.
+func Describe(src string, names, funcs, leaves []string) (Wrapped, error) {
+	ids, err := nameLits(names)
+	if err != nil {
+		return Wrapped{}, err
+	}
+	fs, err := nameLits(funcs)
+	if err != nil {
+		return Wrapped{}, err
 	}
 	ls := make([]string, len(leaves))
 	for i, l := range leaves {
 		ls[i] = leanString(l)
 	}
-	cmd := fill(describeLean, "{{NAMES}}", strings.Join(ids, ", "), "{{LEAVES}}", strings.Join(ls, ", "))
+	cmd := fill(describeLean, "{{NAMES}}", ids, "{{FUNCS}}", fs, "{{LEAVES}}", strings.Join(ls, ", "))
 	return wrap(src, bindLean+cmd), nil
+}
+
+// nameLits returns names as comma-separated Lean name literals.
+func nameLits(names []string) (string, error) {
+	ids := make([]string, len(names))
+	for i, n := range names {
+		id, err := leanIdent(n)
+		if err != nil {
+			return "", err
+		}
+		ids[i] = "`" + id
+	}
+	return strings.Join(ids, ", "), nil
 }
 
 // Call wraps src with a command applying the function name to args, each

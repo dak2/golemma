@@ -35,13 +35,18 @@ golemma version
 
 ## Generating Go types
 
-`golemma gen` writes Go types for Lean structures, matching the JSON of Lean's derived `ToJson`/`FromJson`, with `LeanType()` for `Bind`:
+`golemma gen` writes Go types for Lean structures and inductive types, matching the JSON of Lean's derived `ToJson`/`FromJson`, with `LeanType()` for `Bind`. `-funcs` adds typed calls to Lean functions:
 
 ```go
-//go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -o spec_gen.go
+//go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -funcs Spec.step -o spec_gen.go
 ```
 
-Fields reaching other types generate those too. `-src FILE` elaborates a single Lean file instead of, or after, `-import`.
+```go
+f, err := spec.BindFuncs(ctx, s) // *golemma.SchemaMismatchError if Lean changed
+next, err := f.Step(ctx, session, event)
+```
+
+Types reached from fields or function signatures generate too. `-src FILE` elaborates a single Lean file instead of, or after, `-import`. `BindFuncs` binds against a copy of that file taken at generation, so it detects changes only in imported modules.
 
 An inductive type becomes a struct holding one constructor, so it decodes anywhere, including inside slices and as a `Bind` result:
 
