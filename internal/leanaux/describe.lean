@@ -22,7 +22,27 @@ def run (roots : Array Name) (leaves : Array String) : MetaM Json := do
     unless info.numParams == 0 && info.numIndices == 0 && info.levelParams.isEmpty do
       throwError "golemma: {n} has parameters, indices or universe parameters"
     unless isStructure env n do
-      out := out.push <| Json.mkObj [("name", toJson n.toString), ("kind", "inductive")]
+      let mut ctors := #[]
+      for c in info.ctors do
+        let (args, named) ← forallTelescopeReducing (← getConstInfoCtor c).type fun xs _ => do
+          let mut args := #[]
+          let mut named := true
+          for x in xs do
+            let d ← x.fvarId!.getDecl
+            let t ← try GolemmaBind.typeTree d.type
+              catch e => throwError "{c}: {e.toMessageData}"
+            -- Not just the name: Lean's derived ToJson writes named arguments
+            -- only when every argument has a name.
+            named := named && !d.userName.hasMacroScopes
+            args := args.push <| Json.mkObj [("name", toJson d.userName.eraseMacroScopes.toString), ("type", t)]
+          return (args, named)
+        for a in args do
+          for k in constNames (a.getObjValD "type") do
+            unless leaves.contains k do queue := queue.push k.toName
+        ctors := ctors.push <| Json.mkObj [("name", toJson c.getString!), ("named", toJson named),
+          ("args", Json.arr args)]
+      out := out.push <| Json.mkObj [("name", toJson n.toString), ("kind", "inductive"),
+        ("ctors", Json.arr ctors)]
       continue
     let mut fields := #[]
     for f in getStructureFieldsFlattened env n (includeSubobjectFields := false) do

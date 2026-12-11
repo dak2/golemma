@@ -132,3 +132,17 @@ func TestEmptySlicesInPair(t *testing.T) {
 		t.Errorf("got %s, %v", b, err)
 	}
 }
+
+type tagged struct{ V any }
+
+func (tagged) LeanType() string { return "T" }
+
+func (t tagged) MarshalJSON() ([]byte, error) { return json.Marshal(map[string]any{"t": t.V}) }
+
+func TestEmptySlicesInLeanValue(t *testing.T) {
+	in := []tagged{{V: struct{ L []int }{}}}
+	b, err := json.Marshal(emptySlices(reflect.ValueOf(in)).Interface())
+	if err != nil || string(b) != `[{"t":{"L":[]}}]` {
+		t.Errorf("got %s, %v", b, err)
+	}
+}

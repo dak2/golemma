@@ -58,7 +58,8 @@ func (Entry) LeanType() string { return "Spec.Entry" }
 
 func TestGenerateErrors(t *testing.T) {
 	for _, c := range []struct{ json, want string }{
-		{`[{"name":"Color","kind":"inductive"}]`, "inductive"},
+		{`[{"name":"Ty","kind":"inductive","ctors":[{"name":"a"}]},{"name":"TyA","kind":"structure"}]`, "both map"},
+		{`[{"name":"Ty","kind":"inductive","ctors":[{"name":"a","named":true,"args":[{"name":"x","type":{"name":"Char"}}]}]}]`, "Ty.a: Lean has no ToJson"},
 		{`[{"name":"A.S","kind":"structure"},{"name":"B.S","kind":"structure"}]`, "both map"},
 		{`[{"name":"S","kind":"structure","fields":[{"name":"c","type":{"name":"Char","args":[]}}]}]`, "no ToJson"},
 		{`[{"name":"S","kind":"structure","fields":[{"name":"o","type":{"name":"Option","args":[{"name":"Option","args":[{"name":"Nat","args":[]}]}]}}]}]`, "nested Option"},
@@ -77,6 +78,34 @@ func TestGoIdent(t *testing.T) {
 	for in, want := range map[string]string{"count": "Count", "is_open": "IsOpen", "_x": "X", "id": "ID", "user_url": "UserURL", "αβ": "Αβ"} {
 		if got, err := goIdent(in, in); err != nil || got != want {
 			t.Errorf("%s: %q, %v", in, got, err)
+		}
+	}
+}
+
+func TestGenerateInductive(t *testing.T) {
+	ts := infos(t, `[{"name":"Spec.Ty","kind":"inductive","ctors":[
+		{"name":"top","named":true,"args":[]},
+		{"name":"name","named":true,"args":[{"name":"s","type":{"name":"String"}},{"name":"tag?","type":{"name":"Option","args":[{"name":"Nat"}]}}]},
+		{"name":"wrap","named":false,"args":[{"name":"a","type":{"name":"List","args":[{"name":"Spec.Ty"}]}}]},
+		{"name":"union","named":false,"args":[{"name":"a","type":{"name":"Spec.Ty"}},{"name":"a","type":{"name":"Spec.Ty"}}]}]},
+		{"name":"Spec.Color","kind":"inductive","ctors":[{"name":"red","named":true},{"name":"green","named":true}]}]`)
+	got, err := generate("spec", ts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"type Ty struct{ V TyVariant }",
+		"//sumtype:decl\ntype TyVariant interface{ isTy() }",
+		"type TyTop struct{}",
+		"\tS   string  `json:\"s\"`\n\tTag *uint64 `json:\"tag?\"`",
+		"\tV0 []Ty\n",
+		`return json.Marshal(map[string][]any{"union": {v.V0, v.V1}})`,
+		"err = golemmaArgs(raw, &v.V0, &v.V1)",
+		`return fmt.Errorf("Color: want a constructor name, got %s", b)`,
+		"func (Color) LeanType() string { return \"Spec.Color\" }",
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
 }

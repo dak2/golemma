@@ -284,6 +284,17 @@ var (
 	pairType      = reflect.TypeFor[lean.Pair[int, int]]()
 )
 
+// arranges reports whether t's MarshalJSON only arranges its fields, as
+// lean.Pair and types from golemma gen do.
+func arranges(t reflect.Type) bool {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	// Not stopped at these: their MarshalJSON would write nil slices inside
+	// them as null.
+	return isPair(t) || reflect.PointerTo(t).Implements(valueType)
+}
+
 // isPair reports whether t is an instance of lean.Pair.
 func isPair(t reflect.Type) bool {
 	return t.Kind() == reflect.Struct && t.PkgPath() == pairType.PkgPath() && strings.HasPrefix(t.Name(), "Pair[")
@@ -303,10 +314,7 @@ func emptySlices(v reflect.Value) reflect.Value {
 
 // copyEmptySlices is emptySlices; seen holds the references on the path to v.
 func copyEmptySlices(v reflect.Value, seen map[ref]bool) reflect.Value {
-	// Not stopped at lean.Pair: its MarshalJSON would write nil slices inside
-	// it as null.
-	if !v.IsValid() || v.Type().Implements(marshalerType) && !isPair(v.Type()) &&
-		!(v.Kind() == reflect.Pointer && isPair(v.Type().Elem())) {
+	if !v.IsValid() || v.Type().Implements(marshalerType) && !arranges(v.Type()) {
 		return v
 	}
 	t := v.Type()
