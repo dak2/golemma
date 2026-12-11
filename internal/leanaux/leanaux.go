@@ -38,6 +38,8 @@ var (
 	callLean string
 	//go:embed declarations.lean
 	declarationsLean string
+	//go:embed describe.lean
+	describeLean string
 	//go:embed eval.lean
 	evalLean string
 	//go:embed float.lean
@@ -99,6 +101,25 @@ func Signature(src, name string) (Wrapped, error) {
 		return Wrapped{}, err
 	}
 	return wrap(src, bindLean+fill(signatureLean, "{{NAME}}", id)), nil
+}
+
+// Describe wraps src with a command reporting the structures names and the
+// user types their fields reach. Types named in leaves are not described.
+func Describe(src string, names, leaves []string) (Wrapped, error) {
+	ids := make([]string, len(names))
+	for i, n := range names {
+		id, err := leanIdent(n)
+		if err != nil {
+			return Wrapped{}, err
+		}
+		ids[i] = "`" + id
+	}
+	ls := make([]string, len(leaves))
+	for i, l := range leaves {
+		ls[i] = leanString(l)
+	}
+	cmd := fill(describeLean, "{{NAMES}}", strings.Join(ids, ", "), "{{LEAVES}}", strings.Join(ls, ", "))
+	return wrap(src, bindLean+cmd), nil
 }
 
 // Call wraps src with a command applying the function name to args, each
