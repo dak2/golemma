@@ -83,5 +83,16 @@ def run (roots funcs : Array Name) : MetaM Json := do
     sigs := sigs.push sig
   let types ← (← closure queue).mapM fun (n, j) => return j.setObjVal! "shape" (toJson (← shape n))
   return Json.mkObj [("types", Json.arr types), ("funcs", Json.arr sigs)]
-end GolemmaDescribe
+/-- Reports for golemma gen. -/
+def gen (names funcs : Array Name) : Elab.Command.CommandElabM Json := do
+  let resolve := Array.mapM GolemmaBind.resolve
+  Elab.Command.liftTermElabM <| run (← resolve names) (← resolve funcs)
 
+/-- The signature of n with the shapes of the types shapes, null where Lean
+cannot describe one. -/
+def signature (n : Name) (shapes : Array Name) : Elab.Command.CommandElabM Json := do
+  let n ← GolemmaBind.resolve n
+  Elab.Command.liftTermElabM do
+    let ss ← shapes.mapM fun s => try return toJson (← shape s) catch _ => return Json.null
+    return (← GolemmaBind.signature n).setObjVal! "shapes" (Json.arr ss)
+end GolemmaDescribe

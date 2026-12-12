@@ -256,3 +256,16 @@ func TestLeanGenerateErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestLeanGenerateLeanNames(t *testing.T) {
+	skipWithoutLean(t)
+	src := filepath.Join(t.TempDir(), "Spec.lean")
+	// Lean.Elab.Command has State and Context too.
+	spec := "inductive State where\n  | on\n  | off\n\ndef Context (s : State) : State := s\n"
+	if err := os.WriteFile(src, []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runGen("-src", src, "-types", "State", "-funcs", "Context", "-pkg", "p"); code != exitOK {
+		t.Errorf("code %d: %s", code, stderr)
+	}
+}
