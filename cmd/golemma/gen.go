@@ -10,6 +10,8 @@ import (
 	"go/format"
 	"io"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -29,7 +31,8 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 	}
 	imports := fs.String("import", "", "comma-separated Lean modules to import")
 	srcFile := fs.String("src", "", "Lean file to elaborate after the imports")
-	types := fs.String("types", "", "comma-separated Lean structures to generate (required)")
+	types := fs.String("types", "", "comma-separated Lean structures and inductive types to generate")
+	funcs := fs.String("funcs", "", "comma-separated Lean functions to bind in BindFuncs")
 	pkg := fs.String("pkg", os.Getenv("GOPACKAGE"), "Go package name (default: $GOPACKAGE)")
 	out := fs.String("o", "", "output file (default: stdout)")
 	if err := fs.Parse(args); err != nil {
@@ -40,8 +43,8 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 		fs.Usage()
 		return exitError, nil
 	}
-	if *types == "" || *pkg == "" {
-		fmt.Fprintln(stderr, "golemma: gen needs -types, and -pkg outside go generate")
+	if *types == "" && *funcs == "" || *pkg == "" {
+		fmt.Fprintln(stderr, "golemma: gen needs -types or -funcs, and -pkg outside go generate")
 		fs.Usage()
 		return exitError, nil
 	}
@@ -64,7 +67,7 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 		}
 		return ""
 	}
-	code, err := gen(ctx, project, src.String(), split(*types), *pkg, pos)
+	code, err := gen(ctx, project, src.String(), split(*types), split(*funcs), *pkg, pos)
 	if err != nil {
 		return exitError, err
 	}
@@ -79,10 +82,10 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 	return exitOK, nil
 }
 
-// gen describes types in src and returns their Go code. pos names a line
-// and column of src for error messages.
-func gen(ctx context.Context, project, src string, types []string, pkg string, pos func(line, col int) string) ([]byte, error) {
-	w, err := leanaux.Describe(src, types, leaves())
+// gen describes types and funcs in src and returns their Go code. pos names
+// a line and column of src for error messages.
+func gen(ctx context.Context, project, src string, types, funcs []string, pkg string, pos func(line, col int) string) ([]byte, error) {
+	w, err := leanaux.Describe(src, types, funcs, leaves())
 	if err != nil {
 		return nil, err
 	}
@@ -106,22 +109,31 @@ func gen(ctx context.Context, project, src string, types []string, pkg string, p
 		}
 		return nil, errors.New(strings.Join(msgs, "\n"))
 	}
-	var infos []typeInfo
 	for _, m := range res.Infos() {
 		if r, ok := leanaux.Report(m.Text); ok {
-			if err := json.Unmarshal([]byte(r), &infos); err != nil {
+			var d description
+			if err := json.Unmarshal([]byte(r), &d); err != nil {
 				return nil, err
 			}
-			return generate(pkg, infos)
+			if len(d.Funcs) != len(funcs) {
+				return nil, fmt.Errorf("golemma: gen: got %d signatures for %d functions", len(d.Funcs), len(funcs))
+			}
+			for i := range d.Funcs {
+				// Not the name Lean resolved: a private name holds the scratch file's path.
+				d.Funcs[i].Name = funcs[i]
+			}
+			d.Source = src
+			return generate(pkg, d)
 		}
 	}
 	return nil, errors.New("golemma: gen: no result from Lean")
 }
 
+// split returns the distinct, non-empty items of the comma-separated s.
 func split(s string) []string {
 	var out []string
 	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
+		if p = strings.TrimSpace(p); p != "" && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
@@ -147,6 +159,19 @@ type typeInfo struct {
 		Named bool    `json:"named"` // Lean writes the arguments as an object
 		Args  []field `json:"args"`
 	} `json:"ctors"`
+}
+
+type funcInfo struct {
+	Name   string     `json:"-"` // as the user wrote it
+	Params []leanType `json:"params"`
+	Result leanType   `json:"result"`
+}
+
+// description is what Lean reports for gen.
+type description struct {
+	Types  []typeInfo `json:"types"`
+	Funcs  []funcInfo `json:"funcs"`
+	Source string     `json:"-"` // the Lean source BindFuncs binds against
 }
 
 // builtin maps Lean types with a fixed Go type. Lean does not describe them.
@@ -175,8 +200,9 @@ type generator struct {
 }
 
 // generate writes Go types for the Lean structures and inductive types in
-// types.
-func generate(pkg string, types []typeInfo) ([]byte, error) {
+// d, and a Funcs struct with BindFuncs for its functions.
+func generate(pkg string, d description) ([]byte, error) {
+	types := d.Types
 	g := &generator{goNames: map[string]string{}}
 	owner := map[string]string{}
 	claim := func(gn, lean string) error {
@@ -213,6 +239,14 @@ func generate(pkg string, types []typeInfo) ([]byte, error) {
 		}
 	}
 
+	if len(d.Funcs) > 0 {
+		for _, gn := range []string{"Funcs", "BindFuncs"} {
+			if err := claim(gn, "golemma gen"); err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	for _, t := range types {
 		var err error
 		if t.Kind == "inductive" {
@@ -225,27 +259,93 @@ func generate(pkg string, types []typeInfo) ([]byte, error) {
 		}
 	}
 
+	if len(d.Funcs) > 0 {
+		if err := g.funcs(d.Funcs, d.Source); err != nil {
+			return nil, err
+		}
+	}
+
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "// Code generated by golemma gen. DO NOT EDIT.\n\npackage %s\n", pkg)
-	var imports []string
+	var std, mods []string
+	if len(d.Funcs) > 0 {
+		std = append(std, `"context"`)
+		mods = append(mods, `"github.com/dak2/golemma"`)
+	}
 	if g.usesJSON {
-		imports = append(imports, `"encoding/json"`, `"fmt"`)
+		std = append(std, `"encoding/json"`, `"fmt"`)
 	}
 	if g.usesLean {
-		imports = append(imports, `"github.com/dak2/golemma/lean"`)
+		mods = append(mods, `"github.com/dak2/golemma/lean"`)
 	}
-	switch len(imports) {
-	case 0:
-	case 1:
-		fmt.Fprintf(&out, "\nimport %s\n", imports[0])
-	default:
-		fmt.Fprintf(&out, "\nimport (\n\t%s\n)\n", strings.Join(imports, "\n\t"))
+	switch n := len(std) + len(mods); {
+	case n == 1:
+		fmt.Fprintf(&out, "\nimport %s\n", append(std, mods...)[0])
+	case n > 1:
+		var groups []string
+		for _, imps := range [][]string{std, mods} {
+			if len(imps) > 0 {
+				groups = append(groups, strings.Join(imps, "\n\t"))
+			}
+		}
+		fmt.Fprintf(&out, "\nimport (\n\t%s\n)\n", strings.Join(groups, "\n\n\t"))
 	}
 	out.Write(g.body.Bytes())
 	if g.usesArgs {
 		out.WriteString(argsHelper)
 	}
 	return format.Source(out.Bytes())
+}
+
+// maxParams is the most parameters golemma.Bind4 takes.
+const maxParams = 4
+
+// funcs writes a Funcs struct with a field per function, and BindFuncs,
+// which binds them all against src.
+func (g *generator) funcs(fns []funcInfo, src string) error {
+	var fields, binds strings.Builder
+	seen := map[string]string{}
+	for _, f := range fns {
+		fn, err := goIdent(f.Name[strings.LastIndex(f.Name, ".")+1:], f.Name)
+		if err != nil {
+			return err
+		}
+		if o, ok := seen[fn]; ok {
+			return fmt.Errorf("%s and %s both map to Funcs.%s", o, f.Name, fn)
+		}
+		seen[fn] = f.Name
+		if len(f.Params) > maxParams {
+			return fmt.Errorf("%s: takes %d arguments, golemma binds at most %d", f.Name, len(f.Params), maxParams)
+		}
+		var ps []string
+		for i, p := range f.Params {
+			pt, err := g.goType(p)
+			if err != nil {
+				return fmt.Errorf("%s: argument %d: %w", f.Name, i+1, err)
+			}
+			ps = append(ps, pt)
+		}
+		rt, err := g.goType(f.Result)
+		if err != nil {
+			return fmt.Errorf("%s: result: %w", f.Name, err)
+		}
+		fmt.Fprintf(&fields, "\t// %s calls %s.\n\t%s func(%s) (%s, error)\n", fn, f.Name, fn, strings.Join(append([]string{"context.Context"}, ps...), ", "), rt)
+		fmt.Fprintf(&binds, "\tif f.%s, err = golemma.Bind%d[%s](ctx, s, %q, golemmaSource); err != nil {\n\t\treturn nil, err\n\t}\n", fn, len(ps), strings.Join(append(ps, rt), ", "), f.Name)
+	}
+	b := &g.body
+	fmt.Fprintf(b, "\n// golemmaSource is the Lean source the functions of Funcs are bound against.\nconst golemmaSource = %s\n", goString(src))
+	fmt.Fprintf(b, "\n// Funcs calls Lean functions with Go types. BindFuncs fills it.\ntype Funcs struct {\n%s}\n", fields.String())
+	fmt.Fprintf(b, "\n// BindFuncs binds the functions of Funcs on s. It returns a\n// *golemma.SchemaMismatchError if a Lean signature no longer matches the\n// generated Go types.\nfunc BindFuncs(ctx context.Context, s *golemma.Server) (*Funcs, error) {\n\tvar f Funcs\n\tvar err error\n%s\treturn &f, nil\n}\n", binds.String())
+	return nil
+}
+
+// goString returns s as a Go string literal, raw when it can be.
+func goString(s string) string {
+	// Not raw with ` or \r: a raw string cannot hold ` and drops \r.
+	if strings.Contains(s, "`") || strings.Contains(s, "\r") {
+		return strconv.Quote(s)
+	}
+	return "`" + s + "`"
 }
 
 func (g *generator) structure(t typeInfo) error {

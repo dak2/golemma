@@ -5,7 +5,7 @@
 //	golemma [-d DIR] axioms FILE [NAME]
 //	golemma [-d DIR] goals FILE LINE:COL
 //	golemma [-d DIR] check [-paranoid]
-//	golemma [-d DIR] gen [-import MODS] [-src FILE] -types NAMES [-pkg PKG] [-o FILE]
+//	golemma [-d DIR] gen [-import MODS] [-src FILE] [-types NAMES] [-funcs NAMES] [-pkg PKG] [-o FILE]
 //	golemma version
 //
 // axioms prints the axioms NAME depends on, or those of every declaration in
@@ -16,11 +16,13 @@
 //
 // check runs lake check in the project and exits 1 if it fails.
 //
-// gen writes Go types for the Lean structures NAMES and every structure
-// their fields reach, with the JSON shape of Lean's derived ToJson and
-// FromJson and a LeanType method for Bind. Run it with go generate:
+// gen writes Go types for the Lean structures and inductive types -types
+// and every type they reach, with the JSON shape of Lean's derived ToJson
+// and FromJson and a LeanType method for Bind. For the functions -funcs it
+// writes a Funcs struct and BindFuncs, which binds them all against the
+// imports and a copy of -src. Run it with go generate:
 //
-//	//go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -o spec_gen.go
+//	//go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -funcs Spec.step -o spec_gen.go
 package main
 
 import (
@@ -45,8 +47,8 @@ const usage = `usage:
   golemma [-d DIR] axioms FILE [NAME]   print axioms; exit 1 on sorryAx
   golemma [-d DIR] goals FILE LINE:COL  print goals (1-based line, 0-based column)
   golemma [-d DIR] check [-paranoid]    run lake check; exit 1 on failure
-  golemma [-d DIR] gen -types NAMES     write Go types for Lean structures
-                       [-import MODS] [-src FILE] [-pkg PKG] [-o FILE]
+  golemma [-d DIR] gen -types NAMES     write Go types for Lean types
+                       [-funcs NAMES] [-import MODS] [-src FILE] [-pkg PKG] [-o FILE]
   golemma version                       print golemma and Lean versions
 
 flags:
