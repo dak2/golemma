@@ -146,3 +146,27 @@ func TestEmptySlicesInLeanValue(t *testing.T) {
 		t.Errorf("got %s, %v", b, err)
 	}
 }
+
+type shaped struct{}
+
+func (shaped) LeanType() string  { return "Spec.S" }
+func (shaped) LeanShape() string { return "s" }
+
+type ptrShaped struct{ shaped }
+
+func (*ptrShaped) LeanShape() string { return "p" }
+
+func TestShapes(t *testing.T) {
+	typ := reflect.TypeFor[lean.Pair[[]*shaped, ptrShaped]]()
+	var got []string
+	for _, s := range shapes(typ, "arg 1", nil) {
+		got = append(got, s.path+"="+s.v.LeanShape())
+	}
+	want := []string{"arg 1 > fst > element > value=s", "arg 1 > snd=p"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if s := shapes(reflect.TypeFor[[]session](), "result", nil); len(s) != 0 {
+		t.Errorf("LeanType only: %v", s)
+	}
+}

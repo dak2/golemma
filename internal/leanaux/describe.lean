@@ -6,18 +6,13 @@ partial def constNames (j : Json) : Array String :=
   let args := ((j.getObjValAs? (Array Json) "args").toOption.getD #[]).flatMap constNames
   n ++ args
 
-def run (roots funcs : Array Name) (leaves : Array String) : MetaM Json := do
+def leaves : Array String := #[{{LEAVES}}]
+
+/-- The user types roots reach, roots first, as their names and descriptions. -/
+def closure (roots : Array Name) : MetaM (Array (Name × Json)) := do
   let env ← getEnv
   let mut seen : NameSet := {}
   let mut queue := roots
-  let mut sigs := #[]
-  for f in funcs do
-    let sig ← try GolemmaBind.signature f
-      catch e => throwError "{f}: {e.toMessageData}"
-    for t in (sig.getObjValD "params").getArr?.toOption.getD #[] |>.push (sig.getObjValD "result") do
-      for k in constNames t do
-        unless leaves.contains k do queue := queue.push k.toName
-    sigs := sigs.push sig
   let mut out := #[]
   let mut i := 0
   while i < queue.size do
@@ -49,8 +44,8 @@ def run (roots funcs : Array Name) (leaves : Array String) : MetaM Json := do
             unless leaves.contains k do queue := queue.push k.toName
         ctors := ctors.push <| Json.mkObj [("name", toJson c.getString!), ("named", toJson named),
           ("args", Json.arr args)]
-      out := out.push <| Json.mkObj [("name", toJson n.toString), ("kind", "inductive"),
-        ("ctors", Json.arr ctors)]
+      out := out.push (n, Json.mkObj [("name", toJson n.toString), ("kind", "inductive"),
+        ("ctors", Json.arr ctors)])
       continue
     let mut fields := #[]
     for f in getStructureFieldsFlattened env n (includeSubobjectFields := false) do
@@ -61,13 +56,32 @@ def run (roots funcs : Array Name) (leaves : Array String) : MetaM Json := do
       for c in constNames t do
         unless leaves.contains c do queue := queue.push c.toName
       fields := fields.push <| Json.mkObj [("name", toJson f.toString), ("type", t)]
-    out := out.push <| Json.mkObj [("name", toJson n.toString), ("kind", "structure"),
-      ("fields", Json.arr fields)]
-  return Json.mkObj [("types", Json.arr out), ("funcs", Json.arr sigs)]
+    out := out.push (n, Json.mkObj [("name", toJson n.toString), ("kind", "structure"),
+      ("fields", Json.arr fields)])
+  return out
+
+/-- FNV-1a: stable across Lean versions, unlike `hash`. -/
+def fnv1a (s : String) : String :=
+  let h := s.toUTF8.foldl (fun (h : UInt64) b => (h ^^^ b.toUInt64) * 0x100000001b3) 0xcbf29ce484222325
+  let d := Nat.toDigits 16 h.toNat
+  String.mk (List.replicate (16 - d.length) '0' ++ d)
+
+/-- The fingerprint of n and every type it reaches. -/
+def shape (n : Name) : MetaM String := do
+  return fnv1a (Json.arr ((← closure #[n]).map (·.2))).compress
+
+/-- The types roots and the signatures of funcs, with the user types they reach. -/
+def run (roots funcs : Array Name) : MetaM Json := do
+  let mut queue := roots
+  let mut sigs := #[]
+  for f in funcs do
+    let sig ← try GolemmaBind.signature f
+      catch e => throwError "{f}: {e.toMessageData}"
+    for t in (sig.getObjValD "params").getArr?.toOption.getD #[] |>.push (sig.getObjValD "result") do
+      for k in constNames t do
+        unless leaves.contains k do queue := queue.push k.toName
+    sigs := sigs.push sig
+  let types ← (← closure queue).mapM fun (n, j) => return j.setObjVal! "shape" (toJson (← shape n))
+  return Json.mkObj [("types", Json.arr types), ("funcs", Json.arr sigs)]
 end GolemmaDescribe
 
-open Lean Elab Command in
-#eval show CommandElabM Unit from do
-  let resolve (ns : Array Name) := ns.mapM fun n => liftCoreM <| realizeGlobalConstNoOverload (mkIdent n)
-  let out ← liftTermElabM <| GolemmaDescribe.run (← resolve #[{{NAMES}}]) (← resolve #[{{FUNCS}}]) #[{{LEAVES}}]
-  logInfo m!"{{MARKER}}{out.compress}"
