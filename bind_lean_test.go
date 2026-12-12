@@ -179,3 +179,21 @@ func TestLeanBindLeanTypes(t *testing.T) {
 		t.Errorf("mismatch: %v", err)
 	}
 }
+
+func TestLeanNamesLikeLeans(t *testing.T) {
+	s := startLean(t, Options{})
+	defer s.Close()
+	ctx := context.Background()
+	// Lean.Elab.Command has Context and Scope too, and golemma's helpers use it.
+	src := "def Context (n : Nat) : Nat := n + 1\ntheorem Scope : True := trivial\n"
+	f, err := Bind1[uint64, uint64](ctx, s, "Context", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f(ctx, 1); err != nil || got != 2 {
+		t.Errorf("Context: %d, %v", got, err)
+	}
+	if _, err := s.Axioms(ctx, "Scope", src); err != nil {
+		t.Errorf("axioms: %v", err)
+	}
+}

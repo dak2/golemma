@@ -17,6 +17,11 @@ def signature (n : Name) : MetaM Json := do
       ps := ps.push (← typeTree d.type)
     return Json.mkObj [("params", Json.arr ps), ("result", ← typeTree r)]
 
+/-- Resolves n in the caller's scope. The caller must not `open Lean`, or a
+user's State would resolve to Lean.Elab.Command.State. -/
+def resolve (n : Name) : Elab.Command.CommandElabM Name :=
+  Elab.Command.liftCoreM <| realizeGlobalConstNoOverload (mkIdent n)
+
 def decode (α : Type) [FromJson α] (s : String) : Except String α :=
   Json.parse s >>= fromJson?
 end GolemmaBind
