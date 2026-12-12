@@ -352,6 +352,20 @@ func (g *generator) funcs(fns []funcInfo, src string) error {
 		}
 		fmt.Fprintf(&fields, "\t// %s calls %s.\n\t%s func(%s) (%s, error)\n", fn, f.Name, fn, strings.Join(append([]string{"context.Context"}, ps...), ", "), rt)
 		fmt.Fprintf(&binds, "\tif f.%s, err = golemma.Bind%d[%s](ctx, s, %q, golemmaSource); err != nil {\n\t\treturn nil, err\n\t}\n", fn, len(ps), strings.Join(append(ps, rt), ", "), f.Name)
+		if len(ps) == 0 {
+			continue
+		}
+		bn := fn + "Batch"
+		if o, ok := seen[bn]; ok {
+			return fmt.Errorf("%s and %s both map to Funcs.%s", o, f.Name, bn)
+		}
+		seen[bn] = f.Name
+		sps := make([]string, len(ps))
+		for i, p := range ps {
+			sps[i] = "[]" + p
+		}
+		fmt.Fprintf(&fields, "\t// %s calls %s once per index of its slices, in one Lean command.\n\t%s func(%s) ([]%s, error)\n", bn, f.Name, bn, strings.Join(append([]string{"context.Context"}, sps...), ", "), rt)
+		fmt.Fprintf(&binds, "\tif f.%s, err = golemma.BindBatch%d[%s](ctx, s, %q, golemmaSource); err != nil {\n\t\treturn nil, err\n\t}\n", bn, len(ps), strings.Join(append(ps, rt), ", "), f.Name)
 	}
 	b := &g.body
 	fmt.Fprintf(b, "\n// golemmaSource is the Lean source the functions of Funcs are bound against.\nconst golemmaSource = %s\n", goString(src))

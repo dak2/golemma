@@ -125,6 +125,10 @@ func main() {
 		panic(err)
 	}
 	fmt.Println(n)
+	ns, err := f.BumpBatch(ctx, []uint64{1, 2})
+	if err != nil || len(ns) != 2 || ns[1] != 3 {
+		panic(fmt.Sprint("BumpBatch: ", ns, err))
+	}
 
 	tag := uint64(3)
 	h, err := f.Grow(ctx, Holder{Ty: Ty{TyName{S: "a", Tag: &tag}}})
