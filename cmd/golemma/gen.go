@@ -35,6 +35,8 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 	funcs := fs.String("funcs", "", "comma-separated Lean functions to bind in BindFuncs")
 	pkg := fs.String("pkg", os.Getenv("GOPACKAGE"), "Go package name (default: $GOPACKAGE)")
 	out := fs.String("o", "", "output file (default: stdout)")
+	bigNat := fs.Bool("bignat", false, "map Lean Nat to lean.Nat instead of uint64")
+	bigInt := fs.Bool("bigint", false, "map Lean Int to lean.Int instead of int64")
 	check := fs.Bool("check", false, "compare with the -o file instead of writing it; exit 1 if it is stale")
 	if err := fs.Parse(args); err != nil {
 		return exitError, nil
@@ -73,7 +75,7 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 		}
 		return ""
 	}
-	code, err := gen(ctx, project, src.String(), split(*types), split(*funcs), *pkg, pos)
+	code, err := gen(ctx, project, src.String(), split(*types), split(*funcs), *pkg, bigNums{*bigNat, *bigInt}, pos)
 	if err != nil {
 		return exitError, err
 	}
@@ -105,7 +107,7 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 
 // gen describes types and funcs in src and returns their Go code. pos names
 // a line and column of src for error messages.
-func gen(ctx context.Context, project, src string, types, funcs []string, pkg string, pos func(line, col int) string) ([]byte, error) {
+func gen(ctx context.Context, project, src string, types, funcs []string, pkg string, big bigNums, pos func(line, col int) string) ([]byte, error) {
 	w, err := leanaux.Describe(src, types, funcs)
 	if err != nil {
 		return nil, err
@@ -143,7 +145,7 @@ func gen(ctx context.Context, project, src string, types, funcs []string, pkg st
 				// Not the name Lean resolved: a private name holds the scratch file's path.
 				d.Funcs[i].Name = funcs[i]
 			}
-			d.Source = src
+			d.Source, d.Big = src, big
 			return generate(pkg, d)
 		}
 	}
@@ -194,7 +196,11 @@ type description struct {
 	Types  []typeInfo `json:"types"`
 	Funcs  []funcInfo `json:"funcs"`
 	Source string     `json:"-"` // the Lean source BindFuncs binds against
+	Big    bigNums    `json:"-"`
 }
+
+// bigNums selects the unbounded lean.Nat and lean.Int over uint64 and int64.
+type bigNums struct{ Nat, Int bool }
 
 // builtin maps leanaux.Leaves to Go types.
 var builtin = map[string]string{
@@ -207,6 +213,7 @@ var builtin = map[string]string{
 
 type generator struct {
 	goNames  map[string]string // Lean type name to Go type name
+	big      bigNums
 	body     bytes.Buffer
 	usesLean bool
 	usesJSON bool // encoding/json and fmt, for inductive types
@@ -217,7 +224,7 @@ type generator struct {
 // d, and a Funcs struct with BindFuncs for its functions.
 func generate(pkg string, d description) ([]byte, error) {
 	types := d.Types
-	g := &generator{goNames: map[string]string{}}
+	g := &generator{goNames: map[string]string{}, big: d.Big}
 	owner := map[string]string{}
 	claim := func(gn, lean string) error {
 		if o, ok := owner[gn]; ok {
@@ -548,6 +555,10 @@ func (g *generator) goType(t leanType) (string, error) {
 		b, err := arg(1)
 		g.usesLean = true
 		return "lean.Pair[" + a + ", " + b + "]", err
+	}
+	if t.Name == "Nat" && g.big.Nat || t.Name == "Int" && g.big.Int {
+		g.usesLean = true
+		return "lean." + t.Name, nil
 	}
 	if gt, ok := builtin[t.Name]; ok {
 		if gt == "" {

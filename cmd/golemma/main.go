@@ -5,7 +5,7 @@
 //	golemma [-d DIR] axioms FILE [NAME]
 //	golemma [-d DIR] goals FILE LINE:COL
 //	golemma [-d DIR] check [-paranoid]
-//	golemma [-d DIR] gen [-import MODS] [-src FILE] [-types NAMES] [-funcs NAMES] [-pkg PKG] [-o FILE] [-check]
+//	golemma [-d DIR] gen [-import MODS] [-src FILE] [-types NAMES] [-funcs NAMES] [-pkg PKG] [-o FILE] [-check] [-bignat] [-bigint]
 //	golemma version
 //
 // axioms prints the axioms NAME depends on, or those of every declaration in
@@ -23,6 +23,9 @@
 // imports and a copy of -src. Run it with go generate:
 //
 //	//go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -funcs Spec.step -o spec_gen.go
+//
+// Lean Nat and Int become uint64 and int64; -bignat and -bigint make them the
+// unbounded lean.Nat and lean.Int.
 //
 // With -check, gen writes nothing and exits 1 if the -o file differs from
 // what it would write, so CI can catch a missed regeneration.
@@ -53,6 +56,7 @@ const usage = `usage:
   golemma [-d DIR] gen -types NAMES     write Go types for Lean types
                        [-funcs NAMES] [-import MODS] [-src FILE] [-pkg PKG] [-o FILE]
                        [-check]  exit 1 if the -o file is stale
+                       [-bignat] [-bigint]  map Nat, Int to lean.Nat, lean.Int
   golemma version                       print golemma and Lean versions
 
 flags:

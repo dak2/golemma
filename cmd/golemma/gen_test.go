@@ -185,3 +185,21 @@ func TestBuiltinLeaves(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateBigNums(t *testing.T) {
+	d := description{
+		Types: infos(t, `[{"name":"S","kind":"structure","fields":[
+			{"name":"n","type":{"name":"Nat"}},
+			{"name":"i","type":{"name":"Option","args":[{"name":"Int"}]}}]}]`),
+		Big: bigNums{Nat: true, Int: true},
+	}
+	got, err := generate("p", d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\tN lean.Nat  `json:\"n\"`", "\tI *lean.Int `json:\"i\"`", `import "github.com/dak2/golemma/lean"`} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}

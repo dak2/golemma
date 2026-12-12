@@ -92,13 +92,7 @@ func TestLeanGenerate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{
-		"go.mod": "module x\n\ngo 1.23\n\nrequire github.com/dak2/golemma v0.0.0\n\nreplace github.com/dak2/golemma => " + root + "\n",
-		"main.go": `package main
+	out, err := goRun(t, dir, `package main
 
 import (
 	"context"
@@ -152,7 +146,24 @@ func main() {
 		panic(fmt.Sprintf("changed Ty: %v", err))
 	}
 }
-`,
+`)
+	want := "7 0 hi hi\n2\n" + `{"ty":{"union":[{"name":{"s":"a","tag?":3}},{"wrap":["top",{"name":{"s":"n","tag?":null}}]}]},"more":["top"]}`
+	if err != nil || strings.TrimSpace(string(out)) != want {
+		t.Errorf("go run: %v\n%s", err, out)
+	}
+}
+
+// goRun runs mainGo as package main in dir, with the golemma module of this
+// repository, and returns its combined output.
+func goRun(t *testing.T, dir, mainGo string) ([]byte, error) {
+	t.Helper()
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"go.mod":  "module x\n\ngo 1.23\n\nrequire github.com/dak2/golemma v0.0.0\n\nreplace github.com/dak2/golemma => " + root + "\n",
+		"main.go": mainGo,
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
@@ -162,8 +173,58 @@ func main() {
 	cmd := exec.Command("go", "run", ".")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
-	out, err := cmd.CombinedOutput()
-	want := "7 0 hi hi\n2\n" + `{"ty":{"union":[{"name":{"s":"a","tag?":3}},{"wrap":["top",{"name":{"s":"n","tag?":null}}]}]},"more":["top"]}`
+	return cmd.CombinedOutput()
+}
+
+func TestLeanGenerateBigNums(t *testing.T) {
+	skipWithoutLean(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Big.lean")
+	lean := `structure Big where
+  n : Nat
+  i : Int
+deriving Lean.ToJson, Lean.FromJson
+
+def square (b : Big) : Big := { n := b.n * b.n, i := -b.i * b.i }
+`
+	if err := os.WriteFile(src, []byte(lean), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runGen("-src", src, "-funcs", "square", "-bignat", "-bigint", "-pkg", "main", "-o", filepath.Join(dir, "big_gen.go")); code != 0 {
+		t.Fatalf("code %d: %s", code, stderr)
+	}
+	out, err := goRun(t, dir, `package main
+
+import (
+	"context"
+	"fmt"
+	"math/big"
+
+	"github.com/dak2/golemma"
+	"github.com/dak2/golemma/lean"
+)
+
+func main() {
+	ctx := context.Background()
+	s, err := golemma.Start(ctx, golemma.Options{})
+	if err != nil {
+		panic(err)
+	}
+	defer s.Close()
+	f, err := BindFuncs(ctx, s)
+	if err != nil {
+		panic(err)
+	}
+	x := new(big.Int).Lsh(big.NewInt(1), 64)
+	n, _ := lean.NewNat(x)
+	b, err := f.Square(ctx, Big{N: n, I: lean.NewInt(x)})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(b.N, b.I)
+}
+`)
+	want := "340282366920938463463374607431768211456 -340282366920938463463374607431768211456"
 	if err != nil || strings.TrimSpace(string(out)) != want {
 		t.Errorf("go run: %v\n%s", err, out)
 	}
