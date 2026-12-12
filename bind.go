@@ -41,8 +41,8 @@ func Bind1[A, R any](ctx context.Context, s *Server, name, src string) (func(con
 // Lean.FromJson and Lean.ToJson. Go types match Lean types as follows:
 // bool Bool, string String, unsigned integers Nat, signed integers Int,
 // floats Float, slices List and Array, pointers Option, struct{} Unit, and
-// a type implementing lean.Value the Lean type it names. json.RawMessage and
-// any match every type.
+// a type implementing lean.Value the Lean type it names. A lean.Shaped type
+// must also match its LeanShape. json.RawMessage and any match every type.
 // A nil slice is sent as [], since Lean's List and Array reject null.
 // NaN and infinities do not cross as Go floats, since JSON has no numbers
 // for them; use json.RawMessage, which carries them as "NaN", "Infinity"
@@ -123,9 +123,19 @@ func bind(ctx context.Context, s *Server, name, src string, result reflect.Type,
 	var sig struct {
 		Params []leanType `json:"params"`
 		Result leanType   `json:"result"`
+		Shapes []*string  `json:"shapes"`
+	}
+	var shaped []shapedAt
+	for i, p := range params {
+		shaped = shapes(p, fmt.Sprintf("arg %d", i+1), shaped)
+	}
+	shaped = shapes(result, "result", shaped)
+	names := make([]string, len(shaped))
+	for i, sh := range shaped {
+		names[i] = sh.v.LeanType()
 	}
 	op := "bind " + name
-	w, err := leanaux.Signature(src, name)
+	w, err := leanaux.Signature(src, name, names)
 	if err != nil {
 		return fmt.Errorf("golemma: %s: %w", op, err)
 	}
@@ -151,7 +161,45 @@ func bind(ctx context.Context, s *Server, name, src string, result reflect.Type,
 		err.Name = name
 		return err
 	}
+	if len(sig.Shapes) != len(shaped) {
+		return fmt.Errorf("golemma: %s: got %d shapes for %d types", op, len(sig.Shapes), len(shaped))
+	}
+	for i, sh := range shaped {
+		if got := sig.Shapes[i]; got == nil || *got != sh.v.LeanShape() {
+			return &SchemaMismatchError{
+				Name: name, Path: sh.path, Lean: names[i], Go: sh.t.String(),
+				Reason: "it or a type it reaches changed since golemma gen ran; regenerate the Go types",
+			}
+		}
+	}
 	return nil
+}
+
+// shapedAt is a type from golemma gen in a signature.
+type shapedAt struct {
+	t    reflect.Type
+	v    lean.Shaped
+	path string
+}
+
+// shapes appends to out the lean.Shaped types in t, outside other
+// lean.Value types. A Shaped type's shape covers the types it reaches.
+func shapes(t reflect.Type, path string, out []shapedAt) []shapedAt {
+	switch {
+	case reflect.PointerTo(t).Implements(shapedType):
+		// Not reflect.Zero: the methods may have pointer receivers.
+		return append(out, shapedAt{t, reflect.New(t).Interface().(lean.Shaped), path})
+	case reflect.PointerTo(t).Implements(valueType):
+		return out
+	case isPair(t):
+		out = shapes(t.Field(0).Type, path+" > fst", out)
+		return shapes(t.Field(1).Type, path+" > snd", out)
+	case t.Kind() == reflect.Pointer:
+		return shapes(t.Elem(), path+" > value", out)
+	case t.Kind() == reflect.Slice:
+		return shapes(t.Elem(), path+" > element", out)
+	}
+	return out
 }
 
 func signature(params []leanType, result leanType) string {
@@ -167,8 +215,9 @@ func signature(params []leanType, result leanType) string {
 }
 
 var (
-	valueType = reflect.TypeFor[lean.Value]()
-	rawType   = reflect.TypeFor[json.RawMessage]()
+	valueType  = reflect.TypeFor[lean.Value]()
+	shapedType = reflect.TypeFor[lean.Shaped]()
+	rawType    = reflect.TypeFor[json.RawMessage]()
 )
 
 // noToJson lists Lean types without a standard Lean.ToJson instance.

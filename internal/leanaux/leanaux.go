@@ -44,6 +44,8 @@ var (
 	evalLean string
 	//go:embed float.lean
 	floatLean string
+	//go:embed gen.lean
+	genLean string
 	//go:embed signature.lean
 	signatureLean string
 )
@@ -93,20 +95,43 @@ func Eval(src, term string) Wrapped {
 	return wrap(src, fill(evalLean, "{{TERM}}", term))
 }
 
+// Leaves are the Lean types golemma maps to fixed Go types. Describe and
+// shapes stop at them.
+var Leaves = []string{
+	"Bool", "String", "Nat", "Int", "Float", "Unit", "PUnit", "UInt64", "USize",
+	"List", "Array", "Option", "Prod",
+	"Char", "UInt8", "UInt16", "UInt32", "Int8", "Int16", "Int32", "Int64",
+}
+
+// describe returns describe.lean, the helpers Describe and Signature share.
+func describe() string {
+	ls := make([]string, len(Leaves))
+	for i, l := range Leaves {
+		ls[i] = leanString(l)
+	}
+	return fill(describeLean, "{{LEAVES}}", strings.Join(ls, ", "))
+}
+
 // Signature wraps src with a command reporting the parameter and result
-// types of the function name. It fails if name is not a valid Lean name.
-func Signature(src, name string) (Wrapped, error) {
+// types of the function name, and the shapes of the types shapes in order
+// (null for a type Lean cannot describe). It fails if a name is not a valid
+// Lean name.
+func Signature(src, name string, shapes []string) (Wrapped, error) {
 	id, err := leanIdent(name)
 	if err != nil {
 		return Wrapped{}, err
 	}
-	return wrap(src, bindLean+fill(signatureLean, "{{NAME}}", id)), nil
+	ss, err := nameLits(shapes)
+	if err != nil {
+		return Wrapped{}, err
+	}
+	return wrap(src, bindLean+describe()+fill(signatureLean, "{{NAME}}", id, "{{SHAPES}}", ss)), nil
 }
 
 // Describe wraps src with a command reporting the types names, the
-// signatures of the functions funcs in order, and the user types they reach. Types
-// named in leaves are not described.
-func Describe(src string, names, funcs, leaves []string) (Wrapped, error) {
+// signatures of the functions funcs in order, and the user types they reach,
+// each with its shape. Leaves are not described.
+func Describe(src string, names, funcs []string) (Wrapped, error) {
 	ids, err := nameLits(names)
 	if err != nil {
 		return Wrapped{}, err
@@ -115,12 +140,7 @@ func Describe(src string, names, funcs, leaves []string) (Wrapped, error) {
 	if err != nil {
 		return Wrapped{}, err
 	}
-	ls := make([]string, len(leaves))
-	for i, l := range leaves {
-		ls[i] = leanString(l)
-	}
-	cmd := fill(describeLean, "{{NAMES}}", ids, "{{FUNCS}}", fs, "{{LEAVES}}", strings.Join(ls, ", "))
-	return wrap(src, bindLean+cmd), nil
+	return wrap(src, bindLean+describe()+fill(genLean, "{{NAMES}}", ids, "{{FUNCS}}", fs)), nil
 }
 
 // nameLits returns names as comma-separated Lean name literals.

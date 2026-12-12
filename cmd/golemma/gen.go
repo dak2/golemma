@@ -85,7 +85,7 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 // gen describes types and funcs in src and returns their Go code. pos names
 // a line and column of src for error messages.
 func gen(ctx context.Context, project, src string, types, funcs []string, pkg string, pos func(line, col int) string) ([]byte, error) {
-	w, err := leanaux.Describe(src, types, funcs, leaves())
+	w, err := leanaux.Describe(src, types, funcs)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +153,7 @@ type field struct {
 type typeInfo struct {
 	Name   string  `json:"name"`
 	Kind   string  `json:"kind"` // "structure" or "inductive"
+	Shape  string  `json:"shape"`
 	Fields []field `json:"fields"`
 	Ctors  []struct {
 		Name  string  `json:"name"`
@@ -174,21 +175,13 @@ type description struct {
 	Source string     `json:"-"` // the Lean source BindFuncs binds against
 }
 
-// builtin maps Lean types with a fixed Go type. Lean does not describe them.
+// builtin maps leanaux.Leaves to Go types.
 var builtin = map[string]string{
 	"Bool": "bool", "String": "string", "Nat": "uint64", "Int": "int64", "Float": "float64",
 	"Unit": "struct{}", "PUnit": "struct{}", "UInt64": "lean.UInt64", "USize": "lean.USize",
 	"List": "", "Array": "", "Option": "", "Prod": "",
 	// Not mapped: Lean has no ToJson instance for these.
 	"Char": "", "UInt8": "", "UInt16": "", "UInt32": "", "Int8": "", "Int16": "", "Int32": "", "Int64": "",
-}
-
-func leaves() []string {
-	var ls []string
-	for n := range builtin {
-		ls = append(ls, n)
-	}
-	return ls
 }
 
 type generator struct {
@@ -352,8 +345,8 @@ func (g *generator) structure(t typeInfo) error {
 	gn := g.goNames[t.Name]
 	body := &g.body
 	fmt.Fprintf(body, "\n// %s is the Lean structure %s.\ntype %s struct {\n", gn, t.Name, gn)
-	// Not a field named LeanType: it would clash with the method.
-	seen := map[string]bool{"LeanType": true}
+	// Not a field named LeanType or LeanShape: it would clash with the method.
+	seen := map[string]bool{"LeanType": true, "LeanShape": true}
 	for _, f := range t.Fields {
 		key, optional := strings.CutSuffix(f.Name, "?")
 		fn, err := goIdent(key, t.Name+"."+f.Name)
@@ -378,7 +371,8 @@ func (g *generator) structure(t typeInfo) error {
 		}
 		fmt.Fprintf(body, "\t%s %s `json:%q`\n", fn, ft, tag)
 	}
-	fmt.Fprintf(body, "}\n\nfunc (%s) LeanType() string { return %q }\n", gn, t.Name)
+	body.WriteString("}\n")
+	g.methods(t)
 	return nil
 }
 
@@ -463,7 +457,7 @@ func (g *generator) inductive(t typeInfo) error {
 		}
 	}
 
-	fmt.Fprintf(b, "\nfunc (%s) LeanType() string { return %q }\n", gn, t.Name)
+	g.methods(t)
 	bind := "v := " // Not when every constructor is bare: v would be unused.
 	if unmarshalObj.Len() == 0 {
 		bind = ""
@@ -479,6 +473,12 @@ func (g *generator) inductive(t typeInfo) error {
 	fmt.Fprintf(b, "\tif len(obj) != 1 {\n\t\treturn fmt.Errorf(\"%s: want one constructor, got %%d keys\", len(obj))\n\t}\n", gn)
 	fmt.Fprintf(b, "\tvar err error\n\tfor k, raw := range obj {\n\t\tswitch k {\n%s\t\tdefault:\n\t\t\treturn fmt.Errorf(\"%s: unknown constructor %%q\", k)\n\t\t}\n\t}\n\treturn err\n}\n", unmarshalObj.String(), gn)
 	return nil
+}
+
+// methods writes the lean.Shaped methods of t.
+func (g *generator) methods(t typeInfo) {
+	gn := g.goNames[t.Name]
+	fmt.Fprintf(&g.body, "\nfunc (%s) LeanType() string  { return %q }\nfunc (%s) LeanShape() string { return %q }\n", gn, t.Name, gn, t.Shape)
 }
 
 // argsHelper decodes the JSON array Lean writes for a constructor with

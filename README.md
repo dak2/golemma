@@ -46,7 +46,7 @@ f, err := spec.BindFuncs(ctx, s) // *golemma.SchemaMismatchError if Lean changed
 next, err := f.Step(ctx, session, event)
 ```
 
-Types reached from fields or function signatures generate too. `-src FILE` elaborates a single Lean file instead of, or after, `-import`. `BindFuncs` binds against a copy of that file taken at generation, so it detects changes only in imported modules.
+Types reached from fields or function signatures generate too. Each generated type has `LeanShape()`, a fingerprint of its Lean definition and the types it reaches, so `Bind` rejects a type not regenerated after a Lean change. `-src FILE` elaborates a single Lean file instead of, or after, `-import`. `BindFuncs` binds against a copy of that file taken at generation, so it detects changes only in imported modules.
 
 An inductive type becomes a struct holding one constructor, so it decodes anywhere, including inside slices and as a `Bind` result:
 

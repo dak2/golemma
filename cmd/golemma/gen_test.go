@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/dak2/golemma/internal/leanaux"
 )
 
 func infos(t *testing.T, s string) []typeInfo {
@@ -18,12 +20,12 @@ func infos(t *testing.T, s string) []typeInfo {
 
 func TestGenerate(t *testing.T) {
 	ts := infos(t, `[
-		{"name":"Spec.Session","kind":"structure","fields":[
+		{"name":"Spec.Session","kind":"structure","shape":"s1","fields":[
 			{"name":"id","type":{"name":"Nat","args":[]}},
 			{"name":"is_open","type":{"name":"Bool","args":[]}},
 			{"name":"note?","type":{"name":"Option","args":[{"name":"String","args":[]}]}},
 			{"name":"log","type":{"name":"Array","args":[{"name":"Spec.Entry","args":[]}]}}]},
-		{"name":"Spec.Entry","kind":"structure","fields":[
+		{"name":"Spec.Entry","kind":"structure","shape":"e1","fields":[
 			{"name":"at","type":{"name":"Prod","args":[{"name":"Int","args":[]},{"name":"Float","args":[]}]}}]}]`)
 	got, err := generate("spec", description{Types: ts})
 	if err != nil {
@@ -43,14 +45,16 @@ type Session struct {
 	Log    []Entry ` + "`json:\"log\"`" + `
 }
 
-func (Session) LeanType() string { return "Spec.Session" }
+func (Session) LeanType() string  { return "Spec.Session" }
+func (Session) LeanShape() string { return "s1" }
 
 // Entry is the Lean structure Spec.Entry.
 type Entry struct {
 	At lean.Pair[int64, float64] ` + "`json:\"at\"`" + `
 }
 
-func (Entry) LeanType() string { return "Spec.Entry" }
+func (Entry) LeanType() string  { return "Spec.Entry" }
+func (Entry) LeanShape() string { return "e1" }
 `
 	if string(got) != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
@@ -67,6 +71,7 @@ func TestGenerateErrors(t *testing.T) {
 		{`[{"name":"S","kind":"structure","fields":[{"name":"x'","type":{"name":"Nat","args":[]}}]}]`, "no Go identifier"},
 		{`[{"name":"S","kind":"structure","fields":[{"name":"a_b","type":{"name":"Nat","args":[]}},{"name":"aB","type":{"name":"Nat","args":[]}}]}]`, "already used"},
 		{`[{"name":"S","kind":"structure","fields":[{"name":"lean_type","type":{"name":"Nat","args":[]}}]}]`, "already used"},
+		{`[{"name":"S","kind":"structure","fields":[{"name":"lean_shape","type":{"name":"Nat","args":[]}}]}]`, "already used"},
 		{`[{"name":"S","kind":"structure","fields":[{"name":"n?","type":{"name":"Nat","args":[]}}]}]`, "must have an Option type"},
 	} {
 		if _, err := generate("p", description{Types: infos(t, c.json)}); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -111,7 +116,7 @@ func TestGenerateInductive(t *testing.T) {
 		`return json.Marshal(map[string][]any{"union": {v.V0, v.V1}})`,
 		"err = golemmaArgs(raw, &v.V0, &v.V1)",
 		`return fmt.Errorf("Color: want a constructor name, got %s", b)`,
-		"func (Color) LeanType() string { return \"Spec.Color\" }",
+		"func (Color) LeanType() string  { return \"Spec.Color\" }",
 	} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -167,5 +172,16 @@ func TestGenerateFuncs(t *testing.T) {
 func TestSplit(t *testing.T) {
 	if got := split(" a,,b, a ,c"); !slices.Equal(got, []string{"a", "b", "c"}) {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestBuiltinLeaves(t *testing.T) {
+	if len(builtin) != len(leanaux.Leaves) {
+		t.Errorf("builtin has %d types, leanaux.Leaves %d", len(builtin), len(leanaux.Leaves))
+	}
+	for _, l := range leanaux.Leaves {
+		if _, ok := builtin[l]; !ok {
+			t.Errorf("builtin lacks %s", l)
+		}
 	}
 }

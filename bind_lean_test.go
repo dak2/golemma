@@ -38,6 +38,11 @@ type sessionV struct {
 
 func (sessionV) LeanType() string { return "Session" }
 
+// staleSession is sessionV as golemma gen wrote it before Session changed.
+type staleSession struct{ sessionV }
+
+func (staleSession) LeanShape() string { return "0000000000000000" }
+
 func TestLeanBind(t *testing.T) {
 	s := startLean(t, Options{})
 	defer s.Close()
@@ -106,6 +111,11 @@ func TestLeanBindMismatch(t *testing.T) {
 	_, err = Bind3[[]float64, float64, bool, []string](ctx, s, "scale", bindSrc)
 	if !errors.As(err, &sm) || sm.Path != "result > element" || sm.Lean != "Float" {
 		t.Errorf("abbrev in result: %v", err)
+	}
+
+	_, err = Bind2[staleSession, string, sessionV](ctx, s, "step", bindSrc)
+	if !errors.As(err, &sm) || sm.Path != "arg 1" || !strings.Contains(sm.Reason, "regenerate") {
+		t.Errorf("shape: %v", err)
 	}
 
 	var ee *EvalError

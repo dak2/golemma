@@ -85,7 +85,9 @@ func TestLeanGenerate(t *testing.T) {
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dak2/golemma"
 )
@@ -124,6 +126,12 @@ func main() {
 	fmt.Println(string(b))
 	if _, err := f.Grow(ctx, Holder{Ty: Ty{TyWrap{}}}); err != nil {
 		panic(err)
+	}
+	changed := strings.Replace(golemmaSource, "| top", "| top\n  | bottom", 1)
+	_, err = golemma.Bind1[Holder, Holder](ctx, s, "grow", changed)
+	var sm *golemma.SchemaMismatchError
+	if !errors.As(err, &sm) || sm.Lean != "Holder" || !strings.Contains(sm.Reason, "regenerate") {
+		panic(fmt.Sprintf("changed Ty: %v", err))
 	}
 }
 `,
