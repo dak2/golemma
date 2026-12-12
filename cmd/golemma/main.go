@@ -5,7 +5,7 @@
 //	golemma [-d DIR] axioms FILE [NAME]
 //	golemma [-d DIR] goals FILE LINE:COL
 //	golemma [-d DIR] check [-paranoid]
-//	golemma [-d DIR] gen [-import MODS] [-src FILE] [-types NAMES] [-funcs NAMES] [-pkg PKG] [-o FILE]
+//	golemma [-d DIR] gen [-import MODS] [-src FILE] [-types NAMES] [-funcs NAMES] [-pkg PKG] [-o FILE] [-check]
 //	golemma version
 //
 // axioms prints the axioms NAME depends on, or those of every declaration in
@@ -23,6 +23,9 @@
 // imports and a copy of -src. Run it with go generate:
 //
 //	//go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -funcs Spec.step -o spec_gen.go
+//
+// With -check, gen writes nothing and exits 1 if the -o file differs from
+// what it would write, so CI can catch a missed regeneration.
 package main
 
 import (
@@ -49,6 +52,7 @@ const usage = `usage:
   golemma [-d DIR] check [-paranoid]    run lake check; exit 1 on failure
   golemma [-d DIR] gen -types NAMES     write Go types for Lean types
                        [-funcs NAMES] [-import MODS] [-src FILE] [-pkg PKG] [-o FILE]
+                       [-check]  exit 1 if the -o file is stale
   golemma version                       print golemma and Lean versions
 
 flags:
@@ -56,7 +60,7 @@ flags:
 
 const (
 	exitOK    = 0
-	exitFound = 1 // sorryAx found or check failed
+	exitFound = 1 // sorryAx found, check failed, or gen -check found a stale file
 	exitError = 2
 )
 

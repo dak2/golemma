@@ -15,7 +15,7 @@ func runGen(args ...string) (int, string, string) {
 
 func TestGenUsage(t *testing.T) {
 	t.Setenv("GOPACKAGE", "")
-	for _, args := range [][]string{nil, {"-types", "S"}, {"-pkg", "p"}, {"-x"}, {"-types", "S", "-pkg", "p", "extra"}} {
+	for _, args := range [][]string{nil, {"-types", "S"}, {"-pkg", "p"}, {"-x"}, {"-types", "S", "-pkg", "p", "extra"}, {"-types", "S", "-pkg", "p", "-check"}} {
 		if code, _, _ := runGen(args...); code != exitError {
 			t.Errorf("%v: code %d", args, code)
 		}
@@ -70,8 +70,26 @@ func TestLeanGenerate(t *testing.T) {
 		t.Fatal(err)
 	}
 	gen := filepath.Join(dir, "spec_gen.go")
-	if code, _, stderr := runGen("-src", src, "-types", "Color", "-funcs", "step,grow,bump,step", "-pkg", "main", "-o", gen); code != 0 {
+	args := []string{"-src", src, "-types", "Color", "-funcs", "step,grow,bump,step", "-pkg", "main", "-o", gen}
+	if code, _, stderr := runGen(args...); code != 0 {
 		t.Fatalf("code %d: %s", code, stderr)
+	}
+	missing := []string{"-src", src, "-types", "Color", "-pkg", "main", "-o", filepath.Join(dir, "none_gen.go"), "-check"}
+	if code, _, stderr := runGen(missing...); code != exitFound || !strings.Contains(stderr, "missing") {
+		t.Errorf("check missing: code %d: %s", code, stderr)
+	}
+	if code, _, stderr := runGen(append(args, "-check")...); code != exitOK {
+		t.Errorf("check fresh: code %d: %s", code, stderr)
+	}
+	stale := strings.Replace(specLean, "| green", "| green\n  | blue", 1)
+	if err := os.WriteFile(src, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runGen(append(args, "-check")...); code != exitFound || !strings.Contains(stderr, "stale") {
+		t.Errorf("check stale: code %d: %s", code, stderr)
+	}
+	if err := os.WriteFile(src, []byte(specLean), 0o644); err != nil {
+		t.Fatal(err)
 	}
 
 	root, err := filepath.Abs("../..")
