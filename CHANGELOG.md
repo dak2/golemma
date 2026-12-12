@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/dak2/golemma/compare/v0.2.0...v0.2.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* resolve user names outside golemma's open Lean namespaces ([#30](https://github.com/dak2/golemma/issues/30)) ([6a5d90d](https://github.com/dak2/golemma/commit/6a5d90d810b8d34dc26cc729541e6d40376be6e9))
+
 ## [0.2.0](https://github.com/dak2/golemma/compare/v0.1.0...v0.2.0) (2026-12-12)
 
 
