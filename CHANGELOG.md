@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.0](https://github.com/dak2/golemma/compare/v0.1.0...v0.2.0) (2026-12-12)
+
+
+### Features
+
+* add goals and check to the CLI ([#12](https://github.com/dak2/golemma/issues/12)) ([470ae4e](https://github.com/dak2/golemma/commit/470ae4e4ad11092be9e821f8d2163d01aa772e19))
+* add golemma gen -bignat and -bigint for unbounded Nat and Int ([#28](https://github.com/dak2/golemma/issues/28)) ([5f43f06](https://github.com/dak2/golemma/commit/5f43f0686b148535caba5c151bd7a54cd0ce572a))
+* add golemma gen -check to catch stale generated files in CI ([#27](https://github.com/dak2/golemma/issues/27)) ([6be3f9e](https://github.com/dak2/golemma/commit/6be3f9ee547d8b60efa99caea3d0ceb3c9773cfd))
+* add lean package types for Pair, UInt64, USize, Nat and Int ([#18](https://github.com/dak2/golemma/issues/18)) ([95a3806](https://github.com/dak2/golemma/commit/95a38064ad03664aa521e3a05bbfbd21ad9c298b))
+* bind Lean functions as typed Go functions ([#13](https://github.com/dak2/golemma/issues/13)) ([0ebc712](https://github.com/dak2/golemma/commit/0ebc712daec37d8edd05d943e76b61b03c90da98))
+* detect stale generated types with LeanShape ([#26](https://github.com/dak2/golemma/issues/26)) ([1dca0d8](https://github.com/dak2/golemma/commit/1dca0d8a2dd2651da78f0a9c17dc5677bd06f8d1))
+* generate Go types for Lean inductive types ([#24](https://github.com/dak2/golemma/issues/24)) ([f2662f4](https://github.com/dak2/golemma/commit/f2662f4b79e90f4d2f76149d703dda92652ea1b1))
+* generate Go types for Lean structures with golemma gen ([#23](https://github.com/dak2/golemma/issues/23)) ([48886dd](https://github.com/dak2/golemma/commit/48886dd343ce3b7f2911204db042425043b146c3))
+* generate typed Lean function calls with golemma gen -funcs ([#25](https://github.com/dak2/golemma/issues/25)) ([a4138a3](https://github.com/dak2/golemma/commit/a4138a3969beb359e59b287b36a836acc90c8239))
+* round-trip Float exactly in Eval ([#10](https://github.com/dak2/golemma/issues/10)) ([b2b5e1e](https://github.com/dak2/golemma/commit/b2b5e1ec9e1a030a2c8cb0f78202921d9b3a9334))
+
+
+### Bug Fixes
+
+* encode Float zero as valid JSON ([#21](https://github.com/dak2/golemma/issues/21)) ([06f60ee](https://github.com/dak2/golemma/commit/06f60eec514559f21d8c0ff2c0b29021bf0532c3))
+
 ## 0.1.0 (2026-12-08)
 
 
