@@ -7,19 +7,32 @@ on:
 
 jobs:
   test:
+    name: test (Go ${{ matrix.go }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: [go.mod, stable]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          go-version: ${{ matrix.go == 'stable' && 'stable' || '' }}
+      - run: go version
       - name: gofmt
         run: test -z "$(gofmt -l . | tee /dev/stderr)"
       - run: go vet ./...
       - run: go test -race ./...
 
   test-lean:
+    name: test-lean (Lean ${{ matrix.lean }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # beta is the latest release candidate.
+        lean: [v4.36.0, stable, beta]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -27,7 +40,7 @@ jobs:
           go-version-file: go.mod
       - name: Install Lean
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:${{ matrix.lean }}
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: lean --version
       - run: go test -race -run Lean -v ./...
