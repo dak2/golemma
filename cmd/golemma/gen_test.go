@@ -144,10 +144,16 @@ func TestGenerateFuncs(t *testing.T) {
 		"\tZero func(context.Context) (uint64, error)\n",
 		`if f.Step, err = golemma.Bind2[S, string, S](ctx, s, "Spec.step", golemmaSource); err != nil {`,
 		`if f.Zero, err = golemma.Bind0[uint64](ctx, s, "Spec.zero", golemmaSource); err != nil {`,
+		"\tStepBatch func(context.Context, []S, []string) ([]S, error)\n",
+		`if f.StepBatch, err = golemma.BindBatch2[S, string, S](ctx, s, "Spec.step", golemmaSource); err != nil {`,
 	} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
+	}
+
+	if strings.Contains(string(got), "ZeroBatch") {
+		t.Error("batch for a function without arguments")
 	}
 
 	five := make([]leanType, 5)
@@ -162,6 +168,7 @@ func TestGenerateFuncs(t *testing.T) {
 		{description{Funcs: []funcInfo{{Name: "f", Params: five, Result: leanType{Name: "Nat"}}}}, "at most 4"},
 		{description{Funcs: []funcInfo{{Name: "f", Params: []leanType{{Name: "Char"}}, Result: leanType{Name: "Nat"}}}}, "f: argument 1: Lean has no ToJson"},
 		{description{Types: infos(t, `[{"name":"Funcs","kind":"structure"}]`), Funcs: []funcInfo{{Name: "f", Result: leanType{Name: "Nat"}}}}, "both map to Go type Funcs"},
+		{description{Funcs: []funcInfo{{Name: "f", Params: []leanType{{Name: "Nat"}}, Result: leanType{Name: "Nat"}}, {Name: "fBatch", Result: leanType{Name: "Nat"}}}}, "both map to Funcs.FBatch"},
 	} {
 		if _, err := generate("p", c.d); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%+v: %v, want %q", c.d.Funcs, err, c.want)
