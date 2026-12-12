@@ -22,6 +22,16 @@ user's State would resolve to Lean.Elab.Command.State. -/
 def resolve (n : Name) : Elab.Command.CommandElabM Name :=
   Elab.Command.liftCoreM <| realizeGlobalConstNoOverload (mkIdent n)
 
+/-! `mapN f` applies f across N lists, for CallBatch. -/
+def map1 (f : α → β) (a : List α) : List β := a.map f
+def map2 (f : α → β → γ) (a : List α) (b : List β) : List γ := List.zipWith f a b
+def map3 (f : α → β → γ → δ) : List α → List β → List γ → List δ
+  | x :: a, y :: b, z :: c => f x y z :: map3 f a b c
+  | _, _, _ => []
+def map4 (f : α → β → γ → δ → ε) : List α → List β → List γ → List δ → List ε
+  | x :: a, y :: b, z :: c, w :: d => f x y z w :: map4 f a b c d
+  | _, _, _, _ => []
+
 def decode (α : Type) [FromJson α] (s : String) : Except String α :=
   Json.parse s >>= fromJson?
 end GolemmaBind
