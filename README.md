@@ -41,7 +41,20 @@ golemma version
 //go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -o spec_gen.go
 ```
 
-Fields reaching other structures generate those too. `-src FILE` elaborates a single Lean file instead of, or after, `-import`. Inductive types are not supported yet.
+Fields reaching other types generate those too. `-src FILE` elaborates a single Lean file instead of, or after, `-import`.
+
+An inductive type becomes a struct holding one constructor, so it decodes anywhere, including inside slices and as a `Bind` result:
+
+```go
+type Ty struct{ V TyVariant } // V is TyTop, TyName, ...
+
+switch v := t.V.(type) {
+case TyName:
+	fmt.Println(v.S)
+}
+```
+
+`TyVariant` carries `//sumtype:decl`, so [gochecksumtype](https://github.com/alecthomas/go-check-sumtype) reports a switch that misses a constructor.
 
 ## Requirements
 

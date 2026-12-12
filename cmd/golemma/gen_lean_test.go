@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,10 +36,26 @@ def step (s : Session) (msg : String) : Session :=
 
 inductive Color where
   | red
+  | green
 
 structure Proof where
   n : Nat
   h : n > 0
+
+inductive Ty where
+  | top
+  | name (s : String) (tag? : Option Nat)
+  | wrap : List Ty → Ty
+  | union : Ty → Ty → Ty
+deriving Lean.ToJson, Lean.FromJson
+
+structure Holder where
+  ty : Ty
+  more : List (Option Ty)
+deriving Lean.ToJson, Lean.FromJson
+
+def grow (h : Holder) : Holder :=
+  { h with ty := .union h.ty (.wrap [.top, .name "n" none]), more := some .top :: h.more }
 `
 
 // TestLeanGenerate generates types, then calls Lean through them from a
@@ -51,7 +68,7 @@ func TestLeanGenerate(t *testing.T) {
 		t.Fatal(err)
 	}
 	gen := filepath.Join(dir, "spec_gen.go")
-	if code, _, stderr := runGen("-src", src, "-types", "Session", "-pkg", "main", "-o", gen); code != 0 {
+	if code, _, stderr := runGen("-src", src, "-types", "Session,Holder,Color", "-pkg", "main", "-o", gen); code != 0 {
 		t.Fatalf("code %d: %s", code, stderr)
 	}
 
@@ -65,6 +82,7 @@ func TestLeanGenerate(t *testing.T) {
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 
@@ -88,6 +106,24 @@ func main() {
 		panic(err)
 	}
 	fmt.Println(next.ID, next.Log[0].Fst, next.Log[0].Snd, *next.Note)
+
+	grow, err := golemma.Bind1[Holder, Holder](ctx, s, "grow", string(src))
+	if err != nil {
+		panic(err)
+	}
+	tag := uint64(3)
+	h, err := grow(ctx, Holder{Ty: Ty{TyName{S: "a", Tag: &tag}}})
+	if err != nil {
+		panic(err)
+	}
+	if u, ok := h.Ty.V.(TyUnion); !ok || u.V0.V.(TyName).S != "a" {
+		panic(fmt.Sprintf("%#v", h.Ty.V))
+	}
+	b, _ := json.Marshal(h)
+	fmt.Println(string(b))
+	if _, err := grow(ctx, Holder{Ty: Ty{TyWrap{}}}); err != nil {
+		panic(err)
+	}
 }
 `,
 	}
@@ -100,7 +136,8 @@ func main() {
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "7 0 hi hi" {
+	want := "7 0 hi hi\n" + `{"ty":{"union":[{"name":{"s":"a","tag?":3}},{"wrap":["top",{"name":{"s":"n","tag?":null}}]}]},"more":["top"]}`
+	if err != nil || strings.TrimSpace(string(out)) != want {
 		t.Errorf("go run: %v\n%s", err, out)
 	}
 }
@@ -116,11 +153,10 @@ func TestLeanGenerateErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ src, types, want string }{
-		{src, "Color", "inductive types are not supported"},
 		{src, "Missing", "Missing"},
 		{src, "step", "not a structure"},
 		{src, "Proof", "Proof.h: golemma: unsupported type"},
-		{bad, "Session", "Bad.lean:19:18: Type mismatch"},
+		{bad, "Session", fmt.Sprintf("Bad.lean:%d:18: Type mismatch", strings.Count(specLean, "\n")+1)},
 	} {
 		code, _, stderr := runGen("-src", c.src, "-types", c.types, "-pkg", "p")
 		if code != exitError || !strings.Contains(stderr, c.want) {
