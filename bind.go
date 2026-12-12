@@ -79,6 +79,50 @@ func Bind4[A, B, C, D, R any](ctx context.Context, s *Server, name, src string) 
 	}, nil
 }
 
+// BindBatch1 is Bind1 for many arguments at once. The returned function
+// evaluates every element of a in one Lean command and returns the results
+// in order. A call costs about as much as one call of Bind1, so a batch of
+// hundreds is nearly free per element, which suits differential tests.
+func BindBatch1[A, R any](ctx context.Context, s *Server, name, src string) (func(context.Context, []A) ([]R, error), error) {
+	if err := bind(ctx, s, name, src, reflect.TypeFor[R](), reflect.TypeFor[A]()); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, a []A) ([]R, error) {
+		return callBatch[R](ctx, s, name, src, a)
+	}, nil
+}
+
+// BindBatch2 is BindBatch1 for a function of two arguments: call i passes
+// a[i] and b[i]. The slices must have the same length.
+func BindBatch2[A, B, R any](ctx context.Context, s *Server, name, src string) (func(context.Context, []A, []B) ([]R, error), error) {
+	if err := bind(ctx, s, name, src, reflect.TypeFor[R](), reflect.TypeFor[A](), reflect.TypeFor[B]()); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, a []A, b []B) ([]R, error) {
+		return callBatch[R](ctx, s, name, src, a, b)
+	}, nil
+}
+
+// BindBatch3 is BindBatch2 for a function of three arguments.
+func BindBatch3[A, B, C, R any](ctx context.Context, s *Server, name, src string) (func(context.Context, []A, []B, []C) ([]R, error), error) {
+	if err := bind(ctx, s, name, src, reflect.TypeFor[R](), reflect.TypeFor[A](), reflect.TypeFor[B](), reflect.TypeFor[C]()); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, a []A, b []B, c []C) ([]R, error) {
+		return callBatch[R](ctx, s, name, src, a, b, c)
+	}, nil
+}
+
+// BindBatch4 is BindBatch2 for a function of four arguments.
+func BindBatch4[A, B, C, D, R any](ctx context.Context, s *Server, name, src string) (func(context.Context, []A, []B, []C, []D) ([]R, error), error) {
+	if err := bind(ctx, s, name, src, reflect.TypeFor[R](), reflect.TypeFor[A](), reflect.TypeFor[B](), reflect.TypeFor[C](), reflect.TypeFor[D]()); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, a []A, b []B, c []C, d []D) ([]R, error) {
+		return callBatch[R](ctx, s, name, src, a, b, c, d)
+	}, nil
+}
+
 // SchemaMismatchError reports that a Go type does not match the Lean type
 // at the same place in a bound function's signature.
 type SchemaMismatchError struct {
@@ -302,6 +346,34 @@ func matchType(t reflect.Type, l leanType, path string) *SchemaMismatchError {
 }
 
 func call[R any](ctx context.Context, s *Server, name, src string, args ...any) (R, error) {
+	return eval[R](ctx, s, "call "+name, src, args, func(js []string) (leanaux.Wrapped, error) {
+		return leanaux.Call(src, name, js)
+	})
+}
+
+// callBatch calls name once for each index of the slices args.
+func callBatch[R any](ctx context.Context, s *Server, name, src string, args ...any) ([]R, error) {
+	n := reflect.ValueOf(args[0]).Len()
+	for i, a := range args[1:] {
+		if m := reflect.ValueOf(a).Len(); m != n {
+			return nil, &EvalError{Op: "call " + name, Err: fmt.Errorf("arg %d has %d elements, arg 1 has %d", i+2, m, n)}
+		}
+	}
+	if n == 0 {
+		return []R{}, nil
+	}
+	rs, err := eval[[]R](ctx, s, "call "+name, src, args, func(js []string) (leanaux.Wrapped, error) {
+		return leanaux.CallBatch(src, name, js)
+	})
+	if err == nil && len(rs) != n {
+		err = &EvalError{Op: "call " + name, Err: fmt.Errorf("got %d results for %d calls", len(rs), n)}
+	}
+	return rs, err
+}
+
+// eval sends args as JSON to the command that wrap builds around src, and
+// decodes its result.
+func eval[R any](ctx context.Context, s *Server, op, src string, args []any, wrap func([]string) (leanaux.Wrapped, error)) (R, error) {
 	var r R
 	js := make([]string, len(args))
 	for i, a := range args {
@@ -310,16 +382,16 @@ func call[R any](ctx context.Context, s *Server, name, src string, args ...any) 
 		}
 		b, err := json.Marshal(a)
 		if err != nil {
-			return r, &EvalError{Op: "call " + name, Err: fmt.Errorf("arg %d: %w", i+1, err)}
+			return r, &EvalError{Op: op, Err: fmt.Errorf("arg %d: %w", i+1, err)}
 		}
 		js[i] = string(b)
 	}
-	w, err := leanaux.Call(src, name, js)
+	w, err := wrap(js)
 	if err != nil {
 		return r, fmt.Errorf("golemma: call: %w", err)
 	}
 	err = s.withScratch(ctx, "call", func(ctx context.Context, d *Document) error {
-		return d.query(ctx, "call "+name, w, src, &r)
+		return d.query(ctx, op, w, src, &r)
 	})
 	if err != nil {
 		var zero R
