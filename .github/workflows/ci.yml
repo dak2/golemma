@@ -30,4 +30,6 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: lean --version
+      - name: Generated code is up to date
+        run: go generate ./examples/... && git diff --exit-code
       - run: go test -race -run Lean -v ./...
