@@ -35,6 +35,7 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 	funcs := fs.String("funcs", "", "comma-separated Lean functions to bind in BindFuncs")
 	pkg := fs.String("pkg", os.Getenv("GOPACKAGE"), "Go package name (default: $GOPACKAGE)")
 	out := fs.String("o", "", "output file (default: stdout)")
+	check := fs.Bool("check", false, "compare with the -o file instead of writing it; exit 1 if it is stale")
 	if err := fs.Parse(args); err != nil {
 		return exitError, nil
 	}
@@ -45,6 +46,11 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 	}
 	if *types == "" && *funcs == "" || *pkg == "" {
 		fmt.Fprintln(stderr, "golemma: gen needs -types or -funcs, and -pkg outside go generate")
+		fs.Usage()
+		return exitError, nil
+	}
+	if *check && *out == "" {
+		fmt.Fprintln(stderr, "golemma: gen -check needs -o")
 		fs.Usage()
 		return exitError, nil
 	}
@@ -71,9 +77,24 @@ func genCmd(ctx context.Context, project string, args []string, stdout, stderr i
 	if err != nil {
 		return exitError, err
 	}
-	if *out == "" {
+	switch {
+	case *check:
+		old, err := os.ReadFile(*out)
+		if errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintf(stderr, "golemma: %s is missing; run golemma gen\n", *out)
+			return exitFound, nil
+		}
+		if err != nil {
+			return exitError, err
+		}
+		if !bytes.Equal(old, code) {
+			fmt.Fprintf(stderr, "golemma: %s is stale; rerun golemma gen\n", *out)
+			return exitFound, nil
+		}
+		return exitOK, nil
+	case *out == "":
 		_, err = stdout.Write(code)
-	} else {
+	default:
 		err = os.WriteFile(*out, code, 0o644)
 	}
 	if err != nil {
