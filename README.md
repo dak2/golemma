@@ -17,7 +17,7 @@ Under development. Available now:
 - `Axioms`, `DeclarationAxioms`: list the axioms declarations depend on, e.g. to find `sorry` in CI.
 - `Eval`: evaluate a Lean term and decode it into a Go value via `Lean.ToJson`.
   `Float` values round-trip exactly (Lean's own `ToJson Float` keeps 6 digits); NaN and infinities arrive as the strings `"NaN"`, `"Infinity"`, `"-Infinity"`, and `-0.0` as `0`. This applies to instances derived in the source passed to `Eval`, not in imported modules.
-- `Bind0`〜`Bind4`: bind a Lean function as a typed Go function. Go and Lean types are checked at bind time. A call takes about 30 ms.
+- `Bind0` to `Bind4`: bind a Lean function as a typed Go function. Go and Lean types are checked at bind time. A call takes about 45 ms; `BindBatch1` to `BindBatch4` evaluate many inputs in one call.
 - Package `lean`: `Pair`, `UInt64`, `USize`, and unbounded `Nat` and `Int` for Lean values the Go standard types cannot hold. They work with `Eval` and `Bind`.
 - `Document.Goals`, `Document.TermGoal`: tactic goals and the expected type at a position.
 
@@ -84,6 +84,13 @@ if err != nil {
 for _, m := range res.Messages {
 	fmt.Printf("%d:%d %s: %s\n", m.Span.Start.Line, m.Span.Start.Column, m.Severity, m.Text)
 }
+```
+
+`Bind0` to `Bind4` turn a Lean function into a Go function. Each call costs about 45 ms, mostly elaborating the call. `BindBatch1` to `BindBatch4` evaluate a whole slice of inputs in one call, about 0.06 ms per input for 1000 inputs:
+
+```go
+step, err := golemma.BindBatch2[Session, Event, Session](ctx, s, "step", src)
+next, err := step(ctx, sessions, events) // next[i] = step sessions[i] events[i]
 ```
 
 ## Test

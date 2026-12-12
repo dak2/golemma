@@ -164,12 +164,27 @@ func Call(src, name string, args []string) (Wrapped, error) {
 	if err != nil {
 		return Wrapped{}, err
 	}
+	return call(src, fn, args), nil
+}
+
+// CallBatch is Call for lists: args[i] is the JSON array of the i-th
+// argument of every call, and the result is the JSON array of the results.
+// Lean stops at the shortest list.
+func CallBatch(src, name string, args []string) (Wrapped, error) {
+	fn, err := leanIdent(name)
+	if err != nil {
+		return Wrapped{}, err
+	}
+	return call(src, fmt.Sprintf("GolemmaBind.map%d %s", len(args), fn), args), nil
+}
+
+func call(src, fn string, args []string) Wrapped {
 	var dec, app strings.Builder
 	for i, a := range args {
 		fmt.Fprintf(&dec, "  let a%d ← GolemmaBind.decode _ %s\n", i, leanString(a))
 		fmt.Fprintf(&app, " a%d", i)
 	}
-	return wrap(src, bindLean+fill(callLean, "{{DECODE}}", dec.String(), "{{FUNC}}", fn, "{{ARGS}}", app.String())), nil
+	return wrap(src, bindLean+fill(callLean, "{{DECODE}}", dec.String(), "{{FUNC}}", fn, "{{ARGS}}", app.String()))
 }
 
 // leanIdent quotes each component of name, so any name parses as one
