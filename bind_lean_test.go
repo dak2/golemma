@@ -153,6 +153,31 @@ func BenchmarkLeanBindCall(b *testing.B) {
 	}
 }
 
+// BenchmarkLeanBindBatch reports the time per element of a batch of 1000.
+func BenchmarkLeanBindBatch(b *testing.B) {
+	s, err := Start(context.Background(), Options{})
+	if err != nil {
+		b.Skip(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	step, err := BindBatch2[sessionV, string, sessionV](ctx, s, "step", bindSrc)
+	if err != nil {
+		b.Fatal(err)
+	}
+	const n = 1000
+	ss, ms := make([]sessionV, n), make([]string, n)
+	for i := range n {
+		ss[i], ms[i] = sessionV{Count: uint64(i)}, "m"
+	}
+	b.ResetTimer()
+	for range b.N / n {
+		if _, err := step(ctx, ss, ms); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestLeanBindLeanTypes(t *testing.T) {
 	s := startLean(t, Options{})
 	defer s.Close()
@@ -195,5 +220,56 @@ func TestLeanNamesLikeLeans(t *testing.T) {
 	}
 	if _, err := s.Axioms(ctx, "Scope", src); err != nil {
 		t.Errorf("axioms: %v", err)
+	}
+}
+
+func TestLeanBindBatch(t *testing.T) {
+	s := startLean(t, Options{})
+	defer s.Close()
+	ctx := context.Background()
+
+	step, err := BindBatch2[sessionV, string, sessionV](ctx, s, "step", bindSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := step(ctx, []sessionV{{Count: 1}, {Count: 5, Log: []string{"a"}}}, []string{"m", "n"})
+	want := []sessionV{{Count: 2, Log: []string{"m"}}, {Count: 6, Log: []string{"a", "n"}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("step: %+v, %v", got, err)
+	}
+	if got, err := step(ctx, nil, nil); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("empty: %#v, %v", got, err)
+	}
+	var ee *EvalError
+	if _, err := step(ctx, []sessionV{{}}, nil); !errors.As(err, &ee) || !strings.Contains(err.Error(), "arg 2 has 0 elements") {
+		t.Errorf("lengths: %v", err)
+	}
+
+	src := "def inc (n : Nat) : Nat := n + 1\ndef add3 (a b c : Nat) : Nat := a + b + c\n"
+	inc, err := BindBatch1[uint64, uint64](ctx, s, "inc", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := inc(ctx, []uint64{1, 2, 3}); err != nil || !reflect.DeepEqual(got, []uint64{2, 3, 4}) {
+		t.Errorf("inc: %v, %v", got, err)
+	}
+	add3, err := BindBatch3[uint64, uint64, uint64, uint64](ctx, s, "add3", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := add3(ctx, []uint64{1, 2}, []uint64{10, 20}, []uint64{100, 200}); err != nil || !reflect.DeepEqual(got, []uint64{111, 222}) {
+		t.Errorf("add3: %v, %v", got, err)
+	}
+	pick, err := BindBatch4[*int64, int64, int64, struct{}, int64](ctx, s, "pick", bindSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seven := int64(7)
+	if got, err := pick(ctx, []*int64{nil, &seven}, []int64{5, 0}, []int64{2, 0}, []struct{}{{}, {}}); err != nil || !reflect.DeepEqual(got, []int64{3, 7}) {
+		t.Errorf("pick: %v, %v", got, err)
+	}
+
+	if _, err := BindBatch2[sessionV, int, sessionV](ctx, s, "step", bindSrc); err == nil {
+		t.Error("mismatch: no error")
 	}
 }
