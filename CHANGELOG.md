@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/dak2/golemma/compare/v0.2.0...v0.3.0) (2026-12-13)
+
+
+### Features
+
+* add BindBatch1 to BindBatch4 to evaluate many inputs in one call ([#33](https://github.com/dak2/golemma/issues/33)) ([291340e](https://github.com/dak2/golemma/commit/291340e5eda12df29e86379a52d4b7983dde923d))
+* generate batch variants of Funcs with golemma gen ([#34](https://github.com/dak2/golemma/issues/34)) ([fa43c63](https://github.com/dak2/golemma/commit/fa43c635e17b7cdde90d08d1bb7dc6bc85475b5e))
+
+
+### Bug Fixes
+
+* resolve user names outside golemma's open Lean namespaces ([#30](https://github.com/dak2/golemma/issues/30)) ([6a5d90d](https://github.com/dak2/golemma/commit/6a5d90d810b8d34dc26cc729541e6d40376be6e9))
+
 ## [0.2.0](https://github.com/dak2/golemma/compare/v0.1.0...v0.2.0) (2026-12-12)
 
 
