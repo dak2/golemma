@@ -50,6 +50,15 @@ func (t State) MarshalJSON() ([]byte, error) {
 	return nil, fmt.Errorf("State: V holds no constructor")
 }
 
+// String returns t as the JSON Lean's derived ToJson writes.
+func (t State) String() string {
+	b, err := t.MarshalJSON()
+	if err != nil {
+		return fmt.Sprintf("State{%v}", t.V)
+	}
+	return string(b)
+}
+
 func (t *State) UnmarshalJSON(b []byte) error {
 	var tag string
 	if json.Unmarshal(b, &tag) == nil {
@@ -131,6 +140,15 @@ func (t Event) MarshalJSON() ([]byte, error) {
 		return json.Marshal(map[string]EventUnlock{"unlock": v})
 	}
 	return nil, fmt.Errorf("Event: V holds no constructor")
+}
+
+// String returns t as the JSON Lean's derived ToJson writes.
+func (t Event) String() string {
+	b, err := t.MarshalJSON()
+	if err != nil {
+		return fmt.Sprintf("Event{%v}", t.V)
+	}
+	return string(b)
 }
 
 func (t *Event) UnmarshalJSON(b []byte) error {

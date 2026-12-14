@@ -60,7 +60,7 @@ case TyName:
 }
 ```
 
-`TyVariant` carries `//sumtype:decl`, so [gochecksumtype](https://github.com/alecthomas/go-check-sumtype) reports a switch that misses a constructor.
+`TyVariant` carries `//sumtype:decl`, so [gochecksumtype](https://github.com/alecthomas/go-check-sumtype) reports a switch that misses a constructor. `Ty` prints as its JSON, such as `"top"`, so `%v` in a test failure shows the value.
 
 [examples/door](examples/door) puts it together: a Lean spec with a proof, generated types, a Go implementation, and a test comparing the two on random inputs.
 
