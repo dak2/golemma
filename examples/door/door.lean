@@ -4,9 +4,11 @@ import Lean
 inductive State where
   | closed
   | opened
+  /-- Locked; only unlock with the same code closes it. -/
   | locked (code : Nat)
 deriving Lean.ToJson, Lean.FromJson, DecidableEq
 
+/-- What a user does to the door. -/
 inductive Event where
   | push
   | pull
@@ -14,6 +16,8 @@ inductive Event where
   | unlock (code : Nat)
 deriving Lean.ToJson, Lean.FromJson
 
+/-- The state after an event. An event that does not apply leaves the state
+  unchanged. -/
 def step : State → Event → State
   | .closed, .pull => .opened
   | .opened, .push => .closed

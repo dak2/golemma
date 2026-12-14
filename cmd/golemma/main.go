@@ -21,7 +21,8 @@
 // and FromJson and a LeanType method for Bind. For the functions -funcs it
 // writes a Funcs struct, with a batch variant of each function that takes
 // arguments, and BindFuncs, which binds them all against the
-// imports and a copy of -src. Run it with go generate:
+// imports and a copy of -src. Lean doc comments carry over. Run it with go
+// generate:
 //
 //	//go:generate go run github.com/dak2/golemma/cmd/golemma -d ../lean gen -import Spec -types Spec.Session -funcs Spec.step -o spec_gen.go
 //

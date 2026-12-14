@@ -11,6 +11,8 @@ import (
 )
 
 // State is the Lean inductive type State. V holds one of its constructors: StateClosed, StateOpened, StateLocked.
+//
+// A door that can be locked with a numeric code.
 type State struct{ V StateVariant }
 
 // StateVariant is a constructor of State.
@@ -29,6 +31,8 @@ type StateOpened struct{}
 func (StateOpened) isState() {}
 
 // StateLocked is the constructor State.locked.
+//
+// Locked; only unlock with the same code closes it.
 type StateLocked struct {
 	Code uint64 `json:"code"`
 }
@@ -85,6 +89,8 @@ func (t *State) UnmarshalJSON(b []byte) error {
 }
 
 // Event is the Lean inductive type Event. V holds one of its constructors: EventPush, EventPull, EventLock, EventUnlock.
+//
+// What a user does to the door.
 type Event struct{ V EventVariant }
 
 // EventVariant is a constructor of Event.
@@ -178,9 +184,11 @@ const golemmaSource = `import Lean
 inductive State where
   | closed
   | opened
+  /-- Locked; only unlock with the same code closes it. -/
   | locked (code : Nat)
 deriving Lean.ToJson, Lean.FromJson, DecidableEq
 
+/-- What a user does to the door. -/
 inductive Event where
   | push
   | pull
@@ -188,6 +196,8 @@ inductive Event where
   | unlock (code : Nat)
 deriving Lean.ToJson, Lean.FromJson
 
+/-- The state after an event. An event that does not apply leaves the state
+  unchanged. -/
 def step : State → Event → State
   | .closed, .pull => .opened
   | .opened, .push => .closed
@@ -204,6 +214,9 @@ theorem locked_stays_shut (c : Nat) (e : Event) : step (.locked c) e ≠ .opened
 // Funcs calls Lean functions with Go types. BindFuncs fills it.
 type Funcs struct {
 	// Step calls step.
+	//
+	// The state after an event. An event that does not apply leaves the state
+	// unchanged.
 	Step func(context.Context, State, Event) (State, error)
 	// StepBatch calls step once per index of its slices, in one Lean command.
 	StepBatch func(context.Context, []State, []Event) ([]State, error)

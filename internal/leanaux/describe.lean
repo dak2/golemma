@@ -70,6 +70,26 @@ def fnv1a (s : String) : String :=
 def shape (n : Name) : MetaM String := do
   return fnv1a (Json.arr ((← closure #[n]).map (·.2))).compress
 
+/-- The doc comment of n, or "". -/
+def doc (n : Name) : MetaM String :=
+  return (← findSimpleDocString? (← getEnv) n).getD ""
+
+/-- The doc comments of n and its fields or constructors, keyed by their
+names, n's own under "". Not in closure: a comment edit would change shape. -/
+def docs (n : Name) : MetaM Json := do
+  let env ← getEnv
+  let mut ds := #[("", toJson (← doc n))]
+  if isStructure env n then
+    for f in getStructureFieldsFlattened env n (includeSubobjectFields := false) do
+      let d ← match (findField? env n f).bind (getProjFnForField? env · f) with
+        | some p => doc p
+        | none => pure ""
+      ds := ds.push (f.toString, toJson d)
+  else if let some (.inductInfo info) := env.find? n then
+    for c in info.ctors do
+      ds := ds.push (c.getString!, toJson (← doc c))
+  return Json.mkObj ds.toList
+
 /-- The types roots and the signatures of funcs, with the user types they reach. -/
 def run (roots funcs : Array Name) : MetaM Json := do
   let mut queue := roots
@@ -80,8 +100,8 @@ def run (roots funcs : Array Name) : MetaM Json := do
     for t in (sig.getObjValD "params").getArr?.toOption.getD #[] |>.push (sig.getObjValD "result") do
       for k in constNames t do
         unless leaves.contains k do queue := queue.push k.toName
-    sigs := sigs.push sig
-  let types ← (← closure queue).mapM fun (n, j) => return j.setObjVal! "shape" (toJson (← shape n))
+    sigs := sigs.push (sig.setObjVal! "doc" (toJson (← doc f)))
+  let types ← (← closure queue).mapM fun (n, j) => return (j.setObjVal! "shape" (toJson (← shape n))).setObjVal! "docs" (← docs n)
   return Json.mkObj [("types", Json.arr types), ("funcs", Json.arr sigs)]
 /-- Reports for golemma gen. -/
 def gen (names funcs : Array Name) : Elab.Command.CommandElabM Json := do
