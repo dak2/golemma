@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/dak2/golemma/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### Features
+
+* carry Lean doc comments into golemma gen output ([#36](https://github.com/dak2/golemma/issues/36)) ([4bb45f5](https://github.com/dak2/golemma/commit/4bb45f56bab73e5d01a995e3515e592cb56b4b88))
+* print generated inductive types as their JSON ([#35](https://github.com/dak2/golemma/issues/35)) ([f7fae9e](https://github.com/dak2/golemma/commit/f7fae9e5f8f928dbeae4babb37ec0d109e8b3184))
+
 ## [0.3.0](https://github.com/dak2/golemma/compare/v0.2.0...v0.3.0) (2026-12-13)
 
 
