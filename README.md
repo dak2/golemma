@@ -47,7 +47,7 @@ next, err := f.Step(ctx, session, event)
 nexts, err := f.StepBatch(ctx, sessions, events) // many inputs in one call
 ```
 
-Types reached from fields or function signatures generate too. Each generated type has `LeanShape()`, a fingerprint of its Lean definition and the types it reaches, so `Bind` rejects a type not regenerated after a Lean change. `-src FILE` elaborates a single Lean file instead of, or after, `-import`. `BindFuncs` binds against a copy of that file taken at generation, so it detects changes only in imported modules. `-check` writes nothing and exits 1 if the `-o` file is stale, for CI. `-bignat` and `-bigint` map Lean `Nat` and `Int` to the unbounded `lean.Nat` and `lean.Int` instead of `uint64` and `int64`.
+Types reached from fields or function signatures generate too. Lean doc comments on types, fields, constructors and functions carry over to the Go code. Each generated type has `LeanShape()`, a fingerprint of its Lean definition and the types it reaches, so `Bind` rejects a type not regenerated after a Lean change. `-src FILE` elaborates a single Lean file instead of, or after, `-import`. golemma imports `Lean` for it, but the file needs its own `import Lean` for `deriving Lean.ToJson` to compile in an editor or with `lean`. `BindFuncs` binds against a copy of that file taken at generation, so it detects changes only in imported modules. `-check` writes nothing and exits 1 if the `-o` file is stale, for CI. `-bignat` and `-bigint` map Lean `Nat` and `Int` to the unbounded `lean.Nat` and `lean.Int` instead of `uint64` and `int64`.
 
 An inductive type becomes a struct holding one constructor, so it decodes anywhere, including inside slices and as a `Bind` result:
 

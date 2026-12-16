@@ -174,10 +174,11 @@ type field struct {
 }
 
 type typeInfo struct {
-	Name   string  `json:"name"`
-	Kind   string  `json:"kind"` // "structure" or "inductive"
-	Shape  string  `json:"shape"`
-	Fields []field `json:"fields"`
+	Name   string            `json:"name"`
+	Kind   string            `json:"kind"` // "structure" or "inductive"
+	Shape  string            `json:"shape"`
+	Docs   map[string]string `json:"docs"` // Lean doc comments; the type's own under ""
+	Fields []field           `json:"fields"`
 	Ctors  []struct {
 		Name  string  `json:"name"`
 		Named bool    `json:"named"` // Lean writes the arguments as an object
@@ -187,6 +188,7 @@ type typeInfo struct {
 
 type funcInfo struct {
 	Name   string     `json:"-"` // as the user wrote it
+	Doc    string     `json:"doc"`
 	Params []leanType `json:"params"`
 	Result leanType   `json:"result"`
 }
@@ -350,7 +352,7 @@ func (g *generator) funcs(fns []funcInfo, src string) error {
 		if err != nil {
 			return fmt.Errorf("%s: result: %w", f.Name, err)
 		}
-		fmt.Fprintf(&fields, "\t// %s calls %s.\n\t%s func(%s) (%s, error)\n", fn, f.Name, fn, strings.Join(append([]string{"context.Context"}, ps...), ", "), rt)
+		fmt.Fprintf(&fields, "\t// %s calls %s.\n%s\t%s func(%s) (%s, error)\n", fn, f.Name, docLines(f.Doc, "\t", true), fn, strings.Join(append([]string{"context.Context"}, ps...), ", "), rt)
 		fmt.Fprintf(&binds, "\tif f.%s, err = golemma.Bind%d[%s](ctx, s, %q, golemmaSource); err != nil {\n\t\treturn nil, err\n\t}\n", fn, len(ps), strings.Join(append(ps, rt), ", "), f.Name)
 		if len(ps) == 0 {
 			continue
@@ -374,6 +376,38 @@ func (g *generator) funcs(fns []funcInfo, src string) error {
 	return nil
 }
 
+// docLines returns the Lean doc comment doc as Go comment lines, each
+// starting with indent, after an empty comment line if para is set.
+func docLines(doc, indent string, para bool) string {
+	lines := strings.Split(strings.TrimSpace(doc), "\n")
+	if lines[0] == "" {
+		return ""
+	}
+	// Not kept: Lean indents continuation lines, and Go doc shows indented
+	// lines as code.
+	cut := -1
+	for _, l := range lines[1:] {
+		if t := strings.TrimLeft(l, " \t"); t != "" && (cut < 0 || len(l)-len(t) < cut) {
+			cut = len(l) - len(t)
+		}
+	}
+	var b strings.Builder
+	if para {
+		b.WriteString(indent + "//\n")
+	}
+	for i, l := range lines {
+		if i > 0 && cut > 0 {
+			l = l[min(cut, len(l)-len(strings.TrimLeft(l, " \t"))):]
+		}
+		if l = strings.TrimRight(l, " \t"); l == "" {
+			b.WriteString(indent + "//\n")
+		} else {
+			b.WriteString(indent + "// " + l + "\n")
+		}
+	}
+	return b.String()
+}
+
 // goString returns s as a Go string literal, raw when it can be.
 func goString(s string) string {
 	// Not raw with ` or \r: a raw string cannot hold ` and drops \r.
@@ -386,7 +420,7 @@ func goString(s string) string {
 func (g *generator) structure(t typeInfo) error {
 	gn := g.goNames[t.Name]
 	body := &g.body
-	fmt.Fprintf(body, "\n// %s is the Lean structure %s.\ntype %s struct {\n", gn, t.Name, gn)
+	fmt.Fprintf(body, "\n// %s is the Lean structure %s.\n%stype %s struct {\n", gn, t.Name, docLines(t.Docs[""], "", true), gn)
 	// Not a field named LeanType or LeanShape: it would clash with the method.
 	seen := map[string]bool{"LeanType": true, "LeanShape": true}
 	for _, f := range t.Fields {
@@ -411,7 +445,7 @@ func (g *generator) structure(t typeInfo) error {
 			// Not null: Lean's derived ToJson omits a none field named x?.
 			tag += ",omitempty"
 		}
-		fmt.Fprintf(body, "\t%s %s `json:%q`\n", fn, ft, tag)
+		fmt.Fprintf(body, "%s\t%s %s `json:%q`\n", docLines(t.Docs[f.Name], "\t", false), fn, ft, tag)
 	}
 	body.WriteString("}\n")
 	g.methods(t)
@@ -430,7 +464,7 @@ func (g *generator) inductive(t typeInfo) error {
 		names = append(names, gn+cn)
 	}
 	b := &g.body
-	fmt.Fprintf(b, "\n// %s is the Lean inductive type %s. V holds one of its constructors: %s.\n", gn, t.Name, strings.Join(names, ", "))
+	fmt.Fprintf(b, "\n// %s is the Lean inductive type %s. V holds one of its constructors: %s.\n%s", gn, t.Name, strings.Join(names, ", "), docLines(t.Docs[""], "", true))
 	// Not a bare interface: encoding/json cannot decode into one, so it could
 	// not sit in a slice, an Option or a Bind result.
 	fmt.Fprintf(b, "type %s struct{ V %s }\n\n", gn, vn)
@@ -439,7 +473,7 @@ func (g *generator) inductive(t typeInfo) error {
 	var marshal, unmarshalTag, unmarshalObj strings.Builder
 	for i, c := range t.Ctors {
 		cn := names[i]
-		fmt.Fprintf(b, "\n// %s is the constructor %s.%s.\n", cn, t.Name, c.Name)
+		fmt.Fprintf(b, "\n// %s is the constructor %s.%s.\n%s", cn, t.Name, c.Name, docLines(t.Docs[c.Name], "", true))
 		if len(c.Args) == 0 {
 			fmt.Fprintf(b, "type %s struct{}\n", cn)
 		} else {

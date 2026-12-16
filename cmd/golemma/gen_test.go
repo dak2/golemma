@@ -212,3 +212,21 @@ func TestGenerateBigNums(t *testing.T) {
 		}
 	}
 }
+
+func TestDocLines(t *testing.T) {
+	for _, c := range []struct {
+		doc, indent string
+		para        bool
+		want        string
+	}{
+		{"", "", true, ""},
+		{" \n ", "\t", false, ""},
+		{"One line. ", "\t", false, "\t// One line.\n"},
+		{"First.\n  Second.\n\n  Third.\n", "", true, "//\n// First.\n// Second.\n//\n// Third.\n"},
+		{"List:\n  - a\n    more\n  - b", "", false, "// List:\n// - a\n//   more\n// - b\n"},
+	} {
+		if got := docLines(c.doc, c.indent, c.para); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.doc, got, c.want)
+		}
+	}
+}

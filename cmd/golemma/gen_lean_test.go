@@ -23,6 +23,7 @@ func TestGenUsage(t *testing.T) {
 }
 
 const specLean = `structure Base where
+  /-- Unique per session. -/
   id : Nat
 deriving Lean.ToJson, Lean.FromJson
 
@@ -44,6 +45,8 @@ structure Proof where
 
 inductive Ty where
   | top
+  /-- A named type.
+    The tag tells apart equal names. -/
   | name (s : String) (tag? : Option Nat)
   | wrap : List Ty → Ty
   | union : Ty → Ty → Ty
@@ -54,6 +57,7 @@ structure Holder where
   more : List (Option Ty)
 deriving Lean.ToJson, Lean.FromJson
 
+/-- Adds one. -/
 private def bump (n : Nat) : Nat := n + 1
 
 def grow (h : Holder) : Holder :=
@@ -80,6 +84,19 @@ func TestLeanGenerate(t *testing.T) {
 	}
 	if code, _, stderr := runGen(append(args, "-check")...); code != exitOK {
 		t.Errorf("check fresh: code %d: %s", code, stderr)
+	}
+	code, err := os.ReadFile(gen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"\t// Unique per session.\n\tID   uint64",
+		"// TyName is the constructor Ty.name.\n//\n// A named type.\n// The tag tells apart equal names.\n",
+		"\t// Bump calls bump.\n\t//\n\t// Adds one.\n",
+	} {
+		if !strings.Contains(string(code), want) {
+			t.Errorf("missing %q in:\n%s", want, code)
+		}
 	}
 	stale := strings.Replace(specLean, "| green", "| green\n  | blue", 1)
 	if err := os.WriteFile(src, []byte(stale), 0o644); err != nil {
