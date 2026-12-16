@@ -2,7 +2,6 @@ package door
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"math/rand/v2"
 	"slices"
@@ -23,12 +22,6 @@ func startLean(t *testing.T) *golemma.Server {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s
-}
-
-// js shows v as JSON. Not %v: it prints State{StateClosed{}} as {V:{}}.
-func js(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }
 
 // randomEvent draws codes from a small range so that unlock sometimes
@@ -81,8 +74,8 @@ func TestLeanStepMatchesSpec(t *testing.T) {
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Fatalf("run %d step %d: %s on %s: Go %s, Lean %s",
-				traces[i].run, traces[i].step, js(events[i]), js(states[i]), js(got[i]), js(want[i]))
+			t.Fatalf("run %d step %d: %v on %v: Go %v, Lean %v",
+				traces[i].run, traces[i].step, events[i], states[i], got[i], want[i])
 		}
 	}
 }

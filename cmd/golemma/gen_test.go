@@ -117,6 +117,8 @@ func TestGenerateInductive(t *testing.T) {
 		"err = golemmaArgs(raw, &v.V0, &v.V1)",
 		`return fmt.Errorf("Color: want a constructor name, got %s", b)`,
 		"func (Color) LeanType() string  { return \"Spec.Color\" }",
+		"func (t Ty) String() string {\n\tb, err := t.MarshalJSON()",
+		`return fmt.Sprintf("Ty{%v}", t.V)`,
 	} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("missing %q in:\n%s", want, got)

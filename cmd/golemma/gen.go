@@ -505,6 +505,8 @@ func (g *generator) inductive(t typeInfo) error {
 		bind = ""
 	}
 	fmt.Fprintf(b, "\nfunc (t %s) MarshalJSON() ([]byte, error) {\n\tswitch %st.V.(type) {\n%s\t}\n\treturn nil, fmt.Errorf(\"%s: V holds no constructor\")\n}\n", gn, bind, marshal.String(), gn)
+	// Not Lean's Repr syntax: the JSON is what crosses to Lean, and decodes back.
+	fmt.Fprintf(b, "\n// String returns t as the JSON Lean's derived ToJson writes.\nfunc (t %s) String() string {\n\tb, err := t.MarshalJSON()\n\tif err != nil {\n\t\treturn fmt.Sprintf(\"%s{%%v}\", t.V)\n\t}\n\treturn string(b)\n}\n", gn, gn)
 	fmt.Fprintf(b, "\nfunc (t *%s) UnmarshalJSON(b []byte) error {\n", gn)
 	fmt.Fprintf(b, "\tvar tag string\n\tif json.Unmarshal(b, &tag) == nil {\n\t\tswitch tag {\n%s\t\t}\n\t\treturn fmt.Errorf(\"%s: unknown constructor %%q\", tag)\n\t}\n", unmarshalTag.String(), gn)
 	if unmarshalObj.Len() == 0 {

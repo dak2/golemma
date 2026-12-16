@@ -140,6 +140,7 @@ func main() {
 	}
 	b, _ := json.Marshal(h)
 	fmt.Println(string(b))
+	fmt.Println(h.More, Ty{})
 	if _, err := f.Grow(ctx, Holder{Ty: Ty{TyWrap{}}}); err != nil {
 		panic(err)
 	}
@@ -151,7 +152,7 @@ func main() {
 	}
 }
 `)
-	want := "7 0 hi hi\n2\n" + `{"ty":{"union":[{"name":{"s":"a","tag?":3}},{"wrap":["top",{"name":{"s":"n","tag?":null}}]}]},"more":["top"]}`
+	want := "7 0 hi hi\n2\n" + `{"ty":{"union":[{"name":{"s":"a","tag?":3}},{"wrap":["top",{"name":{"s":"n","tag?":null}}]}]},"more":["top"]}` + "\n[\"top\"] Ty{<nil>}"
 	if err != nil || strings.TrimSpace(string(out)) != want {
 		t.Errorf("go run: %v\n%s", err, out)
 	}
